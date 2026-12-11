@@ -28,7 +28,7 @@ locally and remotely.
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `auth_mode` | `basic_auth` | `none`, `basic_auth`, `simple_login`, or `ui_login`. Controls login for the server. |
+| `auth_mode` | `simple_login` | `none`, `simple_login`, `ui_login`, or `basic_auth` (deprecated upstream). Controls login for the server. |
 | `auth_username` | — | Username for authentication (required unless `auth_mode: none`). |
 | `auth_password` | — | Password for authentication (required unless `auth_mode: none`). |
 | `download_as_cbz` | `true` | Save downloaded chapters as CBZ archives. |
@@ -71,8 +71,8 @@ other source in Mihon.
    - **Server URL Address**: your server address
      (e.g. `http://192.168.1.50:<port>` on your LAN, or your Cloudflare
      hostname `https://manga.example.com` for remote access).
-   - **Login Mode**: match your addon's `auth_mode`. For `basic_auth` choose
-     **Basic Authentication**.
+   - **Login Mode**: match your addon's `auth_mode`. For `simple_login` choose
+     **Simple Login**.
    - **Login** / **Password**: the `auth_username` / `auth_password` you set.
 3. Browse the Suwayomi source — your server library is now readable in Mihon.
 
@@ -99,13 +99,12 @@ browser) is the [Cloudflared HA addon](https://github.com/homeassistant-apps/app
    - **Service**: `http://<addon-slug>:4567`
      (the container hostname is shown in the addon logs; it looks like
      `local-suwayomi` or `<hash>-suwayomi`)
-3. Keep `auth_mode: basic_auth` (or stronger) with a username/password set, so
+3. Keep `auth_mode: simple_login` (or stronger) with a username/password set, so
    the publicly reachable server requires login.
 4. Point Mihon/Sorayomi at `https://manga.example.com` with your credentials.
 
 This gives you HTTPS via Cloudflare's edge with no open router ports. Because
-the traffic is HTTPS end-to-end, Basic Authentication credentials are protected
-in transit.
+the traffic is HTTPS end-to-end, your credentials are protected in transit.
 
 ## Data storage
 

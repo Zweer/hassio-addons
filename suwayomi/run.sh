@@ -91,7 +91,7 @@ export DOWNLOAD_AS_CBZ="$(opt '.download_as_cbz' 'true')"
 export KCEF_ENABLED="$(opt '.kcef_enabled' 'false')"
 
 # Authentication.
-AUTH_MODE_VAL="$(opt '.auth_mode' 'basic_auth')"
+AUTH_MODE_VAL="$(opt '.auth_mode' 'simple_login')"
 export AUTH_MODE="${AUTH_MODE_VAL}"
 AUTH_USERNAME_VAL="$(opt '.auth_username' '')"
 AUTH_PASSWORD_VAL="$(opt '.auth_password' '')"
@@ -102,6 +102,11 @@ if [ "${AUTH_MODE_VAL}" != "none" ] && { [ -z "${AUTH_USERNAME_VAL}" ] || [ -z "
     log "WARNING: auth_mode='${AUTH_MODE_VAL}' but username/password not fully set."
     log "         Set auth_username and auth_password in the addon config,"
     log "         or set auth_mode='none' if you only access via HA ingress."
+fi
+
+if [ "${AUTH_MODE_VAL}" = "basic_auth" ]; then
+    log "WARNING: auth_mode='basic_auth' is deprecated upstream."
+    log "         Consider switching to 'simple_login'."
 fi
 
 # Extension repos (list of URLs) -> JSON array string expected by upstream.

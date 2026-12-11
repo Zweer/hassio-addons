@@ -13,7 +13,10 @@
 #    HA Core at the host's internal name on the addon's port). If that does not
 #    resolve in your setup, replace `homeassistant` with the addon slug host
 #    (e.g. `<hash>-suwayomi`, shown in the addon logs) or the LAN IP.
-# 2. auth_mode: basic_auth → put credentials in secrets.yaml:
+# 2. These sensors authenticate with HTTP Basic, which Suwayomi only accepts
+#    with auth_mode: basic_auth (deprecated upstream, but the only mode usable
+#    by HA REST sensors; simple_login needs a browser session cookie and answers
+#    401 to Basic credentials). Put credentials in secrets.yaml:
 #       suwayomi_user: youruser
 #       suwayomi_pass: yourpass
 #    If auth_mode: none, delete the `authentication/username/password` lines.
