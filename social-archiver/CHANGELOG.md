@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.1...social-archiver-v0.1.2) (2026-12-11)
+
+
+### Features
+
+* **social-archiver:** report failed saves to Discord and dedup pins across runs ([#86](https://github.com/Zweer/hassio-addons/issues/86)) ([4ce9af8](https://github.com/Zweer/hassio-addons/commit/4ce9af8410b5a20efcad7bb125a8d08e74fcf012))
+* **social-archiver:** reuse the StoryNavigation session across accounts ([#87](https://github.com/Zweer/hassio-addons/issues/87)) ([b4e004b](https://github.com/Zweer/hassio-addons/commit/b4e004be4ae012494f63e1c8fdfb70d4ce9f21f5))
+
 ## [0.1.1](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.0...social-archiver-v0.1.1) (2026-12-11)
 
 
