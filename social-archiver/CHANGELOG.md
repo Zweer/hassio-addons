@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.2...social-archiver-v0.1.3) (2026-12-11)
+
+
+### Features
+
+* **social-archiver:** retry failed saves, fix recovered label, source selection ([#89](https://github.com/Zweer/hassio-addons/issues/89)) ([2a81fb0](https://github.com/Zweer/hassio-addons/commit/2a81fb082522a7a370648e530332127725b7d47a))
+
 ## [0.1.2](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.1...social-archiver-v0.1.2) (2026-12-11)
 
 
