@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/Zweer/hassio-addons/compare/suwayomi-v0.1.3...suwayomi-v0.1.4) (2026-12-11)
+
+
+### Features
+
+* **suwayomi:** bump upstream to v2.4.2373, default to simple_login ([#81](https://github.com/Zweer/hassio-addons/issues/81)) ([106921a](https://github.com/Zweer/hassio-addons/commit/106921a51969518f81c324e542a91940a5014302))
+
 ## [0.1.3](https://github.com/Zweer/hassio-addons/compare/suwayomi-v0.1.2...suwayomi-v0.1.3) (2026-11-09)
 
 

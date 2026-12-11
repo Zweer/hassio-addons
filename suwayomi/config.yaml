@@ -1,5 +1,5 @@
 name: Suwayomi
-version: 0.1.3
+version: 0.1.4
 slug: suwayomi
 description: >-
   Self-hosted manga reader server (Suwayomi/Tachidesk). Runs Mihon (Tachiyomi)
@@ -19,8 +19,6 @@ panel_title: Suwayomi
 map:
   - type: share
     read_only: false
-# TCP check: under simple_login/ui_login the API answers 401 without a session,
-# so an HTTP check on /api/v1/settings/about would fail and restart the addon.
 watchdog: tcp://[HOST]:[PORT:4567]
 timeout: 120
 options:
