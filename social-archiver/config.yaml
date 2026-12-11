@@ -44,6 +44,10 @@ schema:
   max_download_mb: int(1,500)?
   byparr_url: url?
   byparr_timeout_ms: int(1000,600000)?
+  instagram_timeout_ms: int(1000,600000)?
+  instagram_retries: int(0,10)?
+  retry_passes: int(0,5)?
+  retry_pause_ms: int(0,3600000)?
 environment: {}
 stage: experimental
 image: ghcr.io/zweer/hassio-addons/{arch}-social-archiver

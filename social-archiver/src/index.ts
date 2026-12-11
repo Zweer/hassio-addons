@@ -2,6 +2,7 @@ import { ConfigError, type Config, loadConfig } from './config.js';
 import { DiscordNotifier } from './notify.js';
 import { InstagramProvider } from './providers/instagram.js';
 import { PinterestProvider } from './providers/pinterest.js';
+import { runWithRetryPasses } from './retry.js';
 import { Storage } from './storage.js';
 import type { SourceResult } from './types.js';
 
@@ -80,11 +81,24 @@ async function runInstagram(
     return;
   }
   console.log(`[instagram] archiving ${accounts.length} account(s)`);
-  const provider = new InstagramProvider(providerOptions(config));
-  for (const userName of accounts) {
-    results.push(await archiveAccount(provider, storage, userName));
-    if (config.requestDelayMs > 0) await sleep(config.requestDelayMs);
-  }
+  const provider = new InstagramProvider({
+    ...providerOptions(config),
+    timeoutMs: config.instagramTimeoutMs,
+    maxRetries: config.instagramRetries,
+  });
+  results.push(
+    ...(await runWithRetryPasses(
+      accounts,
+      (userName) => archiveAccount(provider, storage, userName),
+      {
+        passes: config.retryPasses,
+        pauseMs: config.retryPauseMs,
+        delayMs: config.requestDelayMs,
+        sleep,
+        log: (msg) => console.log(`[instagram] ${msg}`),
+      },
+    )),
+  );
 }
 
 // ─── Pinterest ─────────────────────────────────────────────────────────────

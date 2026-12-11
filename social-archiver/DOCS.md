@@ -36,6 +36,10 @@ output_dir: "/share/social-archiver"
 max_download_mb: 50
 byparr_url: "http://byparr:8191"
 byparr_timeout_ms: 45000
+instagram_timeout_ms: 60000
+instagram_retries: 3
+retry_passes: 1
+retry_pause_ms: 60000
 ```
 
 | Option | Type | Default | Description |
@@ -52,6 +56,10 @@ byparr_timeout_ms: 45000
 | `max_download_mb` | int | — | Per-file download cap (MB). |
 | `byparr_url` | url | — | FlareSolverr-compatible solver base URL. |
 | `byparr_timeout_ms` | int | — | App-side cap per solve. Pinterest solves the fast-settling home page; the slow cold start is covered by the compose healthcheck, so this can stay low. |
+| `instagram_timeout_ms` | int | `60000` | StoryNavigation per-request timeout for the first attempt; it grows ×1.5 on each retry (the site often takes 20-90s). |
+| `instagram_retries` | int | `3` | Retries per Instagram request for transient failures, including HTTP 500. |
+| `retry_passes` | int | `1` | Extra passes over Instagram accounts that failed in the previous pass (`0` disables). |
+| `retry_pause_ms` | int | `60000` | Pause before each extra pass. |
 
 ## Output
 
