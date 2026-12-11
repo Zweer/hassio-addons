@@ -106,6 +106,15 @@ browser) is the [Cloudflared HA addon](https://github.com/homeassistant-apps/app
 This gives you HTTPS via Cloudflare's edge with no open router ports. Because
 the traffic is HTTPS end-to-end, your credentials are protected in transit.
 
+## Home Assistant sensors and dashboard
+
+`examples/` contains ready-made Home Assistant sensors, a Lovelace dashboard
+and Discord alerts. The sensors work with the default `simple_login` mode:
+`simple_login` only accepts a session cookie from its login form (not HTTP Basic
+credentials), so `examples/suwayomi_query.sh` logs in with `curl` and
+`ha-sensors.yaml` runs it through `command_line` sensors. See the header of
+`ha-sensors.yaml` for the setup steps.
+
 ## Data storage
 
 ```

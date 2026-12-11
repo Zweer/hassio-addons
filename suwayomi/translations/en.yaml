@@ -6,7 +6,7 @@ configuration:
       login page with a session cookie), "none" if you only read via the HA
       sidebar, or "ui_login" for the JWT-based login. "basic_auth" is
       deprecated upstream and only needed for clients that cannot do a login
-      flow (e.g. the Home Assistant REST sensors in the examples).
+      flow.
   auth_username:
     name: Username
     description: >-
