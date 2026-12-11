@@ -9,7 +9,20 @@ RUN_FLAGS := --abort-on-container-exit --exit-code-from archiver
 
 .DEFAULT_GOAL := run
 
-.PHONY: run run-instagram run-pinterest build logs down
+# Source selection. `make` eats `--options`, so use variables instead:
+#   make run NO_PINTEREST=1     (or ONLY_INSTAGRAM=1)  -> Instagram only
+#   make run NO_INSTAGRAM=1     (or ONLY_PINTEREST=1)  -> Pinterest only
+# Both selecting at once is an error. Maps to SA_SOURCES (unset = whatever
+# `.env` says, default all). Equivalent to the archiver's --instagram /
+# --pinterest / --no-* flags.
+PICK_INSTAGRAM := $(or $(ONLY_INSTAGRAM),$(NO_PINTEREST))
+PICK_PINTEREST := $(or $(ONLY_PINTEREST),$(NO_INSTAGRAM))
+ifneq ($(and $(PICK_INSTAGRAM),$(PICK_PINTEREST)),)
+$(error Conflicting source variables: both sources are excluded/selected away)
+endif
+SOURCES_ENV := $(if $(PICK_INSTAGRAM),SA_SOURCES=instagram )$(if $(PICK_PINTEREST),SA_SOURCES=pinterest )
+
+.PHONY: run build logs down
 
 ## run: rebuild archiver -> Byparr -> one archive pass -> whole stack exits
 # `--build` forces a fresh archiver image from the current src/ on every run.
@@ -17,15 +30,7 @@ RUN_FLAGS := --abort-on-container-exit --exit-code-from archiver
 # code after you edit the source — so a code change wouldn't take effect until a
 # manual `make build`. Always building keeps `make run` honest.
 run:
-	$(COMPOSE) up --build $(RUN_FLAGS)
-
-## run-instagram: same as `run`, but archive only Instagram (SA_SOURCES=instagram)
-run-instagram:
-	SA_SOURCES=instagram $(COMPOSE) up --build $(RUN_FLAGS)
-
-## run-pinterest: same as `run`, but archive only Pinterest (SA_SOURCES=pinterest)
-run-pinterest:
-	SA_SOURCES=pinterest $(COMPOSE) up --build $(RUN_FLAGS)
+	$(SOURCES_ENV)$(COMPOSE) up --build $(RUN_FLAGS)
 
 ## build: rebuild the archiver image without running a pass
 build:

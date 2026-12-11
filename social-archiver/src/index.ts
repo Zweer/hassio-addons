@@ -238,13 +238,13 @@ async function main(): Promise<void> {
     throw err;
   }
 
-  const useInstagram = config.sources !== 'pinterest';
-  const usePinterest = config.sources !== 'instagram';
+  const useInstagram = config.sources.includes('instagram');
+  const usePinterest = config.sources.includes('pinterest');
   const hasInstagram = useInstagram && config.instagram.accounts.length > 0;
   const hasPinterest = usePinterest && config.pinterest.queries.length > 0;
   if (!hasInstagram && !hasPinterest) {
     console.warn(
-      `[social-archiver] Nothing configured for sources=${config.sources} (no accounts, no queries) — nothing to do.`,
+      `[social-archiver] Nothing configured for sources=${config.sources.join(",")} (no accounts, no queries) — nothing to do.`,
     );
     return;
   }

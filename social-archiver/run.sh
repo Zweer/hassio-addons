@@ -57,7 +57,7 @@ if [ -f "$HASSIO_CONFIG" ]; then
   SA_RETRY_PASSES=$(jq -r '.retry_passes // empty' "$HASSIO_CONFIG")
 
   export SA_SOURCES
-  SA_SOURCES=$(jq -r '.sources // empty' "$HASSIO_CONFIG")
+  SA_SOURCES=$(jq -r '(.sources // []) | join(",")' "$HASSIO_CONFIG")
 
   export SA_RETRY_PAUSE_MS
   SA_RETRY_PAUSE_MS=$(jq -r '.retry_pause_ms // empty' "$HASSIO_CONFIG")
@@ -90,4 +90,4 @@ else
 fi
 
 echo "[social-archiver] Starting one archive pass…"
-exec $RUNNER "$ENTRY"
+exec $RUNNER "$ENTRY" "$@"

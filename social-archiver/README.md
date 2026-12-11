@@ -115,7 +115,9 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | `instagram_retries` | `SA_INSTAGRAM_RETRIES` | retries per request incl. HTTP 500 (default 3) |
 | `retry_passes` | `SA_RETRY_PASSES` | extra passes over accounts that failed or left posts unsaved; only the missing posts are redone (default 1, `0` disables) |
 | `retry_pause_ms` | `SA_RETRY_PAUSE_MS` | pause before each extra pass (default 60000) |
-| `sources` | `SA_SOURCES` | `instagram`, `pinterest` or `both` (default); unknown values are rejected |
+| `sources` | `SA_SOURCES` | comma-separated: `instagram,pinterest`, `instagram` or `pinterest`; unset/empty = all; unknown names are rejected at startup |
+
+The entry point also accepts CLI flags (they win over `SA_SOURCES`): `--instagram` / `--pinterest` run **only** the named source(s); `--no-instagram` / `--no-pinterest` remove a source from the result. The run fails if no source is left.
 
 ## Development
 

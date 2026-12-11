@@ -40,7 +40,7 @@ instagram_timeout_ms: 60000
 instagram_retries: 3
 retry_passes: 1
 retry_pause_ms: 60000
-sources: both
+sources: []   # empty = all; or e.g. [instagram]
 ```
 
 | Option | Type | Default | Description |
@@ -61,7 +61,7 @@ sources: both
 | `instagram_retries` | int | `3` | Retries per Instagram request for transient failures, including HTTP 500. |
 | `retry_passes` | int | `1` | Extra passes over Instagram accounts whose read failed or that left posts unsaved (`0` disables). A retry only redoes the missing posts; an account is reported as "Recovered on retry" only if it ended fully OK. |
 | `retry_pause_ms` | int | `60000` | Pause before each extra pass. |
-| `sources` | `both` \| `instagram` \| `pinterest` | `both` | Which sources a run archives. Unknown values fail fast at startup. |
+| `sources` | list of `instagram` / `pinterest` | `[]` | Sources a run archives; empty = all. Passed as `SA_SOURCES` (comma-separated). |
 
 ## Output
 
