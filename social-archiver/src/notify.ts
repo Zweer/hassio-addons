@@ -89,27 +89,39 @@ export class DiscordNotifier {
   }
 
   /**
-   * Join bullet lines into a single message that fits `MAX_MESSAGE`. When the
-   * full list would overflow, keep whole lines up to the cap and append a
-   * truncation marker rather than silently dropping content mid-line.
+   * Join the summary into a single message that fits `MAX_MESSAGE`. `tail`
+   * (errors, recoveries) is what the user most needs to see, so on overflow the
+   * `head` (new items) is shortened first; the tail only gets cut when it alone
+   * exceeds its own share. Whole lines are kept, then a truncation marker.
    */
-  private capSummary(lines: string[]): string {
+  private capSummary(head: string[], tail: string[]): string {
+    const lines = [...head, ...tail];
     const full = lines.join('\n');
     if (full.length <= MAX_MESSAGE) return full;
 
     const marker = '… (troncato)';
-    const budget = MAX_MESSAGE - marker.length - 1; // room for "\n" + marker
-    const kept: string[] = [];
-    let used = 0;
-    for (const line of lines) {
-      const addition = kept.length === 0 ? line.length : line.length + 1; // +1 for "\n"
-      if (used + addition > budget) break;
-      kept.push(line);
-      used += addition;
-    }
+    const fit = (list: string[], budget: number): string[] => {
+      const kept: string[] = [];
+      let used = 0;
+      for (const line of list) {
+        const addition = kept.length === 0 ? line.length : line.length + 1; // +1 for "\n"
+        if (used + addition > budget) break;
+        kept.push(line);
+        used += addition;
+      }
+      return kept;
+    };
+
+    const tailBudget = Math.max(800, MAX_MESSAGE - head.join('\n').length - 20);
+    const keptTail = fit(tail, Math.min(tailBudget, MAX_MESSAGE - marker.length - 1));
+    const tailLen = keptTail.join('\n').length;
+    const headBudget = MAX_MESSAGE - marker.length - 2 - tailLen;
+    const keptHead = fit(head, headBudget);
+    const cut = keptHead.length < head.length || keptTail.length < tail.length;
+    const out = [...keptHead, ...(cut ? [marker] : []), ...keptTail];
     // Guarantee progress even if the very first line is pathologically long.
-    if (kept.length === 0) return full.slice(0, MAX_MESSAGE);
-    return `${kept.join('\n')}\n${marker}`;
+    if (keptHead.length + keptTail.length === 0) return full.slice(0, MAX_MESSAGE);
+    return out.join('\n');
   }
 
   /**
@@ -121,9 +133,11 @@ export class DiscordNotifier {
   async sendSummary(results: SourceResult[], notifyEmpty: boolean): Promise<void> {
     const withNew = results.filter((r) => r.newItems > 0);
     const errored = results.filter((r) => r.error);
+    const partial = results.filter((r) => !r.error && (r.failedItems ?? 0) > 0);
+    const recovered = results.filter((r) => r.recovered);
     const totalNew = withNew.reduce((sum, r) => sum + r.newItems, 0);
 
-    if (totalNew === 0 && errored.length === 0 && !notifyEmpty) {
+    if (totalNew === 0 && errored.length === 0 && partial.length === 0 && !notifyEmpty) {
       return; // silent
     }
 
@@ -149,15 +163,28 @@ export class DiscordNotifier {
         }
       }
     }
-    if (errored.length > 0) {
-      lines.push('⚠️ Errori:');
-      for (const r of errored) {
-        lines.push(`• ${sourceLabel(r.source)}/${r.target} (${r.error})`);
+    // Tail: what went wrong (and what recovered) — protected from truncation.
+    const tail: string[] = [];
+    const failedLine = (r: SourceResult): string => {
+      const n = r.failedItems ?? 0;
+      const noun = r.source === 'pinterest' ? 'pin' : 'post';
+      return `${sourceLabel(r.source)}/${r.target}: ${n} ${noun} non ${n === 1 ? 'salvato' : 'salvati'}`;
+    };
+    const failing = results.filter((r) => r.error || (r.failedItems ?? 0) > 0);
+    if (failing.length > 0) {
+      tail.push('⚠️ Errori:');
+      for (const r of failing) {
+        if (r.error) tail.push(`• ${sourceLabel(r.source)}/${r.target} (${r.error})`);
+        if ((r.failedItems ?? 0) > 0) tail.push(`• ${failedLine(r)}`);
       }
+    }
+    if (recovered.length > 0) {
+      tail.push('🔁 Recuperati al nuovo tentativo:');
+      for (const r of recovered) tail.push(`• ${sourceLabel(r.source)}/${r.target}`);
     }
 
     // A few sample previews attached to the summary message itself.
     const previews = this.pickPreviews(withNew);
-    await this.postSummary(this.capSummary(lines), previews);
+    await this.postSummary(this.capSummary(lines, tail), previews);
   }
 }

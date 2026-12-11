@@ -37,6 +37,7 @@ async function archiveAccount(
     newItems: 0,
     newMediaFiles: 0,
     previews: [],
+    failedItems: 0,
   };
 
   let collection;
@@ -63,6 +64,7 @@ async function archiveAccount(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[instagram:${userName}] failed to save ${item.id}: ${msg}`);
+      result.failedItems = (result.failedItems ?? 0) + 1;
       // keep going; the post has no folder, so it'll be retried next run
     }
   }
@@ -125,6 +127,7 @@ async function archiveQuery(
     newItems: 0,
     newMediaFiles: 0,
     previews: [],
+    failedItems: 0,
   };
 
   let collection;
@@ -146,7 +149,13 @@ async function archiveQuery(
     if (saved >= maxImages) break;
     // In-memory per-run dedup: the first query to see a pin keeps it.
     if (!storage.claimPin(item.id)) continue;
-    if (storage.isQueryItemArchived(node.query, item)) {
+    // Cross-run dedup: a pin already archived under ANY query is not downloaded
+    // again; a pin owned by a different query is only noted there (also_seen_in).
+    const owner = storage.findArchivedPin(item.id);
+    if (owner !== undefined) {
+      if (owner !== storage.queryKey(node.query)) {
+        await storage.noteAlsoSeen(owner, item.id, node.query);
+      }
       saved++;
       continue;
     }
@@ -160,6 +169,7 @@ async function archiveQuery(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[pinterest:${node.query}] failed to save ${item.id}: ${msg}`);
+      result.failedItems = (result.failedItems ?? 0) + 1;
     }
   }
 

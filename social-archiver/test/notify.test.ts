@@ -169,3 +169,63 @@ describe('DiscordNotifier.sendSummary formatting', () => {
     expect(posts[0].attachments).toBe(0);
   });
 });
+
+describe('DiscordNotifier.sendSummary failures', () => {
+  it('notifies on an errors-only run with failed item saves', async () => {
+    const { contents } = stubFetch();
+    const notifier = new DiscordNotifier(WEBHOOK);
+
+    await notifier.sendSummary(
+      [
+        result({ source: 'instagram', target: 'x', failedItems: 2 }),
+        result({ source: 'pinterest', target: 'abito', failedItems: 1 }),
+      ],
+      false,
+    );
+
+    expect(contents()).toHaveLength(1);
+    expect(contents()[0]).toContain('⚠️ Errori:');
+    expect(contents()[0]).toContain('• Instagram/x: 2 post non salvati');
+    expect(contents()[0]).toContain('• Pinterest/abito: 1 pin non salvato');
+  });
+
+  it('lists accounts that recovered on a retry pass', async () => {
+    const { contents } = stubFetch();
+    const notifier = new DiscordNotifier(WEBHOOK);
+
+    await notifier.sendSummary(
+      [result({ source: 'instagram', target: 'y', newItems: 1, recovered: true })],
+      false,
+    );
+
+    expect(contents()[0]).toContain('🔁 Recuperati al nuovo tentativo:');
+    expect(contents()[0]).toContain('• Instagram/y');
+  });
+
+  it('stays silent when the only signal is a recovery with nothing new', async () => {
+    const { posts } = stubFetch();
+    const notifier = new DiscordNotifier(WEBHOOK);
+
+    await notifier.sendSummary([result({ source: 'instagram', target: 'y', recovered: true })], false);
+
+    expect(posts).toHaveLength(0);
+  });
+
+  it('keeps the error section when a long new-items list overflows the cap', async () => {
+    const { contents } = stubFetch();
+    const notifier = new DiscordNotifier(WEBHOOK);
+    const many = Array.from({ length: 200 }, (_, i) =>
+      result({ source: 'pinterest', target: `query number ${i} with a long name`, newItems: 1 }),
+    );
+
+    await notifier.sendSummary(
+      [...many, result({ source: 'instagram', target: 'x', failedItems: 3 })],
+      false,
+    );
+
+    const text = contents()[0];
+    expect(text.length).toBeLessThanOrEqual(1900);
+    expect(text).toContain('… (troncato)');
+    expect(text).toContain('• Instagram/x: 3 post non salvati');
+  });
+});

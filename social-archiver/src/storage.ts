@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { IngestItem, IngestMedia } from './types.js';
@@ -191,6 +191,63 @@ export class Storage {
     return true;
   }
 
+  /** Folder name (slug) of a query under pinterest/. */
+  queryKey(query: string): string {
+    return slugify(query);
+  }
+
+  /**
+   * Persistent cross-run, cross-query dedup index: pin id → slug of the query
+   * folder that owns it. Built lazily by scanning pinterest/<slug>/<pinid>
+   * (committed folders only: `.partial` leftovers are ignored) and kept up to
+   * date by {@link saveQueryItem}. Slugs are scanned in sorted order so the
+   * owner is deterministic if a pin already exists under several queries.
+   * shortcut: one full directory scan per run, fine for ~10^5 pins; switch to
+   * an index file if startup gets slow.
+   */
+  private pinIndex?: Map<string, string>;
+
+  private loadPinIndex(): Map<string, string> {
+    if (this.pinIndex) return this.pinIndex;
+    const index = new Map<string, string>();
+    const root = this.pinterestRoot();
+    if (existsSync(root)) {
+      for (const slug of readdirSync(root, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => e.name)
+        .sort()) {
+        for (const pin of readdirSync(join(root, slug), { withFileTypes: true })) {
+          if (pin.isDirectory() && !pin.name.endsWith('.partial') && !index.has(pin.name)) {
+            index.set(pin.name, slug);
+          }
+        }
+      }
+    }
+    this.pinIndex = index;
+    return index;
+  }
+
+  /** Slug of the query folder that already holds this pin, if any. */
+  findArchivedPin(pinId: string): string | undefined {
+    return this.loadPinIndex().get(pinId);
+  }
+
+  /**
+   * Record that a pin owned by `ownerSlug` was seen again under another query,
+   * in `also_seen_in.yaml` inside the owner's pin folder (idempotent).
+   */
+  async noteAlsoSeen(ownerSlug: string, pinId: string, query: string): Promise<void> {
+    const file = join(this.pinterestRoot(), ownerSlug, pinId, 'also_seen_in.yaml');
+    const existing = existsSync(file)
+      ? [...readFileSync(file, 'utf8').matchAll(/^ {2}- "(.*)"$/gm)].map((m) =>
+          m[1].replace(/\\(["\\])/g, '$1'),
+        )
+      : [];
+    if (existing.includes(query)) return;
+    const queries = [...existing, query];
+    await writeFile(file, `also_seen_in:\n${queries.map((q) => `  - ${yamlString(q)}`).join('\n')}\n`);
+  }
+
   /** True if a pin is already archived on disk under this query. */
   isQueryItemArchived(query: string, item: IngestItem): boolean {
     return existsSync(join(this.queryDir(query), item.id));
@@ -199,7 +256,9 @@ export class Storage {
   /** Download + persist a Pinterest pin under its query folder. */
   async saveQueryItem(query: string, item: IngestItem): Promise<SavedItem> {
     const finalFolder = join(this.queryDir(query), item.id);
-    return this.commitItem(finalFolder, item);
+    const saved = await this.commitItem(finalFolder, item);
+    this.loadPinIndex().set(item.id, slugify(query));
+    return saved;
   }
 
   /** Write query.yaml for a visited query (provenance + depth + timestamp). */

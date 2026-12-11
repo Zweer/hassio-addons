@@ -77,4 +77,8 @@ export interface SourceResult {
   /** Preview thumbnails (absolute paths) for the notifier, newest first. */
   previews: string[];
   error?: string;
+  /** Items whose download/save failed (they will be retried next run). */
+  failedItems?: number;
+  /** True when the target failed on an earlier pass but succeeded on a retry pass. */
+  recovered?: boolean;
 }

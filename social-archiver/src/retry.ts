@@ -22,10 +22,13 @@ export async function runWithRetryPasses(
   options: RetryPassOptions,
 ): Promise<SourceResult[]> {
   const latest = new Map<string, SourceResult>();
+  const failedOnce = new Set<string>();
 
   const runPass = async (pending: string[]): Promise<void> => {
     for (const target of pending) {
-      latest.set(target, await archive(target));
+      const result = await archive(target);
+      if (result.error !== undefined) failedOnce.add(target);
+      latest.set(target, result);
       if (options.delayMs > 0) await options.sleep(options.delayMs);
     }
   };
@@ -44,6 +47,7 @@ export async function runWithRetryPasses(
 
   return targets.flatMap((t) => {
     const r = latest.get(t);
-    return r ? [r] : [];
+    if (!r) return [];
+    return [r.error === undefined && failedOnce.has(t) ? { ...r, recovered: true } : r];
   });
 }
