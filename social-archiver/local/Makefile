@@ -9,7 +9,7 @@ RUN_FLAGS := --abort-on-container-exit --exit-code-from archiver
 
 .DEFAULT_GOAL := run
 
-.PHONY: run build logs down
+.PHONY: run run-instagram run-pinterest build logs down
 
 ## run: rebuild archiver -> Byparr -> one archive pass -> whole stack exits
 # `--build` forces a fresh archiver image from the current src/ on every run.
@@ -18,6 +18,14 @@ RUN_FLAGS := --abort-on-container-exit --exit-code-from archiver
 # manual `make build`. Always building keeps `make run` honest.
 run:
 	$(COMPOSE) up --build $(RUN_FLAGS)
+
+## run-instagram: same as `run`, but archive only Instagram (SA_SOURCES=instagram)
+run-instagram:
+	SA_SOURCES=instagram $(COMPOSE) up --build $(RUN_FLAGS)
+
+## run-pinterest: same as `run`, but archive only Pinterest (SA_SOURCES=pinterest)
+run-pinterest:
+	SA_SOURCES=pinterest $(COMPOSE) up --build $(RUN_FLAGS)
 
 ## build: rebuild the archiver image without running a pass
 build:

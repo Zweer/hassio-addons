@@ -65,7 +65,7 @@ async function archiveAccount(
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[instagram:${userName}] failed to save ${item.id}: ${msg}`);
       result.failedItems = (result.failedItems ?? 0) + 1;
-      // keep going; the post has no folder, so it'll be retried next run
+      // keep going; the post has no folder, so the retry pass (or next run) redoes it
     }
   }
 
@@ -238,10 +238,14 @@ async function main(): Promise<void> {
     throw err;
   }
 
-  const hasInstagram = config.instagram.accounts.length > 0;
-  const hasPinterest = config.pinterest.queries.length > 0;
+  const useInstagram = config.sources !== 'pinterest';
+  const usePinterest = config.sources !== 'instagram';
+  const hasInstagram = useInstagram && config.instagram.accounts.length > 0;
+  const hasPinterest = usePinterest && config.pinterest.queries.length > 0;
   if (!hasInstagram && !hasPinterest) {
-    console.warn('[social-archiver] Nothing configured (no accounts, no queries) — nothing to do.');
+    console.warn(
+      `[social-archiver] Nothing configured for sources=${config.sources} (no accounts, no queries) — nothing to do.`,
+    );
     return;
   }
 
@@ -253,8 +257,8 @@ async function main(): Promise<void> {
   });
 
   const results: SourceResult[] = [];
-  await runInstagram(config, storage, results);
-  await runPinterest(config, storage, results);
+  if (useInstagram) await runInstagram(config, storage, results);
+  if (usePinterest) await runPinterest(config, storage, results);
 
   const totalNew = results.reduce((s, r) => s + r.newItems, 0);
   const totalFiles = results.reduce((s, r) => s + r.newMediaFiles, 0);

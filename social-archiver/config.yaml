@@ -48,6 +48,7 @@ schema:
   instagram_retries: int(0,10)?
   retry_passes: int(0,5)?
   retry_pause_ms: int(0,3600000)?
+  sources: list(both|instagram|pinterest)?
 environment: {}
 stage: experimental
 image: ghcr.io/zweer/hassio-addons/{arch}-social-archiver

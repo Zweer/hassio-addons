@@ -26,7 +26,12 @@ export interface PinterestConfig {
   maxQueries: number;
 }
 
+/** Which sources a run archives. */
+export type Sources = 'instagram' | 'pinterest' | 'both';
+
 export interface Config {
+  /** Sources to archive this run (default `both`). */
+  sources: Sources;
   instagram: InstagramConfig;
   pinterest: PinterestConfig;
   /** Optional Discord webhook for summaries. */
@@ -58,8 +63,8 @@ export interface Config {
   /** Retries per Instagram request for transient failures (incl. HTTP 500). */
   instagramRetries: number;
   /**
-   * Extra passes over Instagram accounts whose fetch failed in the previous
-   * pass (0 disables the second pass).
+   * Extra passes over Instagram accounts whose fetch or post saves failed in
+   * the previous pass (0 disables the second pass).
    */
   retryPasses: number;
   /** Pause (ms) before each extra pass, giving the site time to recover. */
@@ -141,6 +146,15 @@ function resolveList(
   return parseList(env[inlineVar]);
 }
 
+function parseSources(raw: string | undefined): Sources {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '') return 'both';
+  if (value === 'instagram' || value === 'pinterest' || value === 'both') return value;
+  throw new ConfigError(
+    `SA_SOURCES="${raw?.trim()}" is invalid. Use "instagram", "pinterest" or "both" (default).`,
+  );
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const accounts = resolveList(env, 'SA_INSTAGRAM_ACCOUNTS_FILE', 'SA_INSTAGRAM_ACCOUNTS');
   const queries = resolveList(env, 'SA_PINTEREST_QUERIES_FILE', 'SA_PINTEREST_QUERIES');
@@ -169,6 +183,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   const config: Config = {
+    sources: parseSources(env.SA_SOURCES),
     instagram: { accounts },
     pinterest: {
       queries,

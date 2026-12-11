@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/config.js';
+import { ConfigError, loadConfig } from '../src/config.js';
 
 describe('loadConfig retry/timeout options', () => {
   it('uses resilient defaults', () => {
@@ -21,5 +21,20 @@ describe('loadConfig retry/timeout options', () => {
     expect(c.instagramRetries).toBe(5);
     expect(c.retryPasses).toBe(0);
     expect(c.retryPauseMs).toBe(0);
+  });
+});
+
+describe('loadConfig SA_SOURCES', () => {
+  it('defaults to both and accepts each valid value (case-insensitive)', () => {
+    expect(loadConfig({}).sources).toBe('both');
+    expect(loadConfig({ SA_SOURCES: '' }).sources).toBe('both');
+    expect(loadConfig({ SA_SOURCES: 'instagram' }).sources).toBe('instagram');
+    expect(loadConfig({ SA_SOURCES: ' Pinterest ' }).sources).toBe('pinterest');
+    expect(loadConfig({ SA_SOURCES: 'both' }).sources).toBe('both');
+  });
+
+  it('rejects unknown values with a clear message', () => {
+    expect(() => loadConfig({ SA_SOURCES: 'tiktok' })).toThrow(ConfigError);
+    expect(() => loadConfig({ SA_SOURCES: 'tiktok' })).toThrow(/instagram.*pinterest.*both/);
   });
 });
