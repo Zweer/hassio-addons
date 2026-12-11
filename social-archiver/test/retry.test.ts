@@ -56,4 +56,16 @@ describe('runWithRetryPasses', () => {
     expect(archive).toHaveBeenCalledTimes(3);
     expect(two[0].error).toBe('boom');
   });
+
+  it('flags targets that failed once and succeeded on a retry pass as recovered', async () => {
+    const flaky = new Set(['b']);
+    const archive = async (t: string) => {
+      if (flaky.delete(t)) return failed(t);
+      return ok(t);
+    };
+
+    const results = await runWithRetryPasses(['a', 'b'], archive, base);
+
+    expect(results.map((r) => r.recovered)).toEqual([undefined, true]);
+  });
 });

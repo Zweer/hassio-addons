@@ -76,10 +76,17 @@ The canonical item URL in `metadata.yaml` is **provided by the provider**
 - **`max_images`**: max pins archived per query.
 - **Traversal order:** BFS, seed-first (seeds in config order, then related
   breadth-first).
-- **Dedup:** in-memory per run — a `Set` of pin ids seen *this run*. The first
-  query to encounter a pin keeps it; later queries skip it. The set starts empty
-  each run (not pre-populated from disk). On top of that, a pin whose folder
-  already exists on disk is skipped.
+- **Dedup:** across queries *and* across runs. At startup the archive is
+  scanned once (`pinterest/<query-slug>/<pinid>/`) to build an index of every
+  already-archived pin id. A pin found under any query is never downloaded
+  again; it still counts toward `max_images` of the query that saw it again,
+  and that query is recorded in `also_seen_in.yaml` inside the original pin
+  folder. A per-run in-memory set additionally lets the first query of a run
+  keep a pin. Only exact pin ids are matched: the same image re-pinned under a
+  different pin id is a different pin and is still downloaded (no perceptual
+  hashing).
+- Instagram dedup is by post folder (`<date>_<postid>`) *before* any media
+  download, so already-archived posts are never fetched again.
 - `related_searches.yaml` is written for **every** visited query regardless of
   depth.
 
