@@ -65,6 +65,9 @@ services:
     environment:
       SA_BYPARR_URL: http://byparr:8191
       SA_OUTPUT_DIR: /archive
+      # Pass-through from the shell (make run NO_PINTEREST=1 ...) or .env;
+      # empty → all sources.
+      SA_SOURCES: ${SA_SOURCES:-}
       SA_INSTAGRAM_ACCOUNTS_FILE: /app/accounts.txt
       SA_PINTEREST_QUERIES_FILE: /app/queries.txt
     depends_on:

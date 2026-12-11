@@ -26,7 +26,13 @@ export interface PinterestConfig {
   maxQueries: number;
 }
 
+/** Every source the archiver knows, in run order. */
+export const ALL_SOURCES = ['instagram', 'pinterest'] as const;
+export type SourceName = (typeof ALL_SOURCES)[number];
+
 export interface Config {
+  /** Sources enabled for this run (default: all). */
+  sources: SourceName[];
   instagram: InstagramConfig;
   pinterest: PinterestConfig;
   /** Optional Discord webhook for summaries. */
@@ -58,8 +64,8 @@ export interface Config {
   /** Retries per Instagram request for transient failures (incl. HTTP 500). */
   instagramRetries: number;
   /**
-   * Extra passes over Instagram accounts whose fetch failed in the previous
-   * pass (0 disables the second pass).
+   * Extra passes over Instagram accounts whose fetch or post saves failed in
+   * the previous pass (0 disables the second pass).
    */
   retryPasses: number;
   /** Pause (ms) before each extra pass, giving the site time to recover. */
@@ -141,7 +147,63 @@ function resolveList(
   return parseList(env[inlineVar]);
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+const VALID_SOURCES = ALL_SOURCES.join(', ');
+
+/**
+ * Parse `SA_SOURCES`: a comma-separated list of source names. Unset or empty
+ * means all sources. Unknown names fail fast.
+ */
+function parseSources(raw: string | undefined): SourceName[] {
+  const names = (raw ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (names.length === 0) return [...ALL_SOURCES];
+  const unknown = names.filter((n) => !(ALL_SOURCES as readonly string[]).includes(n));
+  if (unknown.length > 0) {
+    throw new ConfigError(
+      `SA_SOURCES contains unknown source(s): ${unknown.join(', ')}. Valid values: ${VALID_SOURCES} (comma-separated; empty = all).`,
+    );
+  }
+  return ALL_SOURCES.filter((s) => names.includes(s));
+}
+
+/**
+ * Apply CLI flags on top of the env-derived sources (flags win).
+ *
+ * - `--instagram` / `--pinterest` select ONLY the named source(s), replacing
+ *   the `SA_SOURCES` list.
+ * - `--no-instagram` / `--no-pinterest` then remove a source from the result.
+ *
+ * Fails when a flag is unknown or no source is left enabled.
+ */
+export function applySourceFlags(sources: SourceName[], argv: string[]): SourceName[] {
+  const only = new Set<SourceName>();
+  const excluded = new Set<SourceName>();
+  for (const arg of argv) {
+    const m = /^--(no-)?(\w+)$/.exec(arg);
+    const name = m?.[2] as SourceName | undefined;
+    if (!m || !name || !ALL_SOURCES.includes(name)) {
+      throw new ConfigError(
+        `Unknown argument "${arg}". Valid flags: ${ALL_SOURCES.map((s) => `--${s}, --no-${s}`).join(', ')}.`,
+      );
+    }
+    (m[1] ? excluded : only).add(name);
+  }
+  const base = only.size > 0 ? ALL_SOURCES.filter((s) => only.has(s)) : sources;
+  const result = base.filter((s) => !excluded.has(s));
+  if (result.length === 0) {
+    throw new ConfigError(
+      `No source enabled (SA_SOURCES and CLI flags leave nothing to run). Valid sources: ${VALID_SOURCES}.`,
+    );
+  }
+  return result;
+}
+
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  argv: string[] = process.argv.slice(2),
+): Config {
   const accounts = resolveList(env, 'SA_INSTAGRAM_ACCOUNTS_FILE', 'SA_INSTAGRAM_ACCOUNTS');
   const queries = resolveList(env, 'SA_PINTEREST_QUERIES_FILE', 'SA_PINTEREST_QUERIES');
 
@@ -169,6 +231,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   const config: Config = {
+    sources: applySourceFlags(parseSources(env.SA_SOURCES), argv),
     instagram: { accounts },
     pinterest: {
       queries,

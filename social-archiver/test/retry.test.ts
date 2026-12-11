@@ -68,4 +68,47 @@ describe('runWithRetryPasses', () => {
 
     expect(results.map((r) => r.recovered)).toEqual([undefined, true]);
   });
+
+  it('retries an account with failed saves, merges counts and flags it recovered only when fully OK', async () => {
+    const attempts = new Map<string, number>();
+    const archive = async (t: string): Promise<SourceResult> => {
+      const n = (attempts.get(t) ?? 0) + 1;
+      attempts.set(t, n);
+      // pass 1: 2 saved, 1 failed; pass 2 (only the missing post): 1 saved
+      return n === 1
+        ? { ...ok(t), newItems: 2, newMediaFiles: 3, previews: ['p1'], failedItems: 1 }
+        : { ...ok(t), newItems: 1, newMediaFiles: 1, previews: ['p2'], failedItems: 0 };
+    };
+
+    const [r] = await runWithRetryPasses(['a'], archive, base);
+
+    expect(attempts.get('a')).toBe(2);
+    expect(r.newItems).toBe(3);
+    expect(r.newMediaFiles).toBe(4);
+    expect(r.previews).toEqual(['p2', 'p1']);
+    expect(r.failedItems).toBe(0);
+    expect(r.recovered).toBe(true);
+  });
+
+  it('does not flag recovered when saves still fail after the passes', async () => {
+    const archive = vi.fn(async (t: string) => ({ ...ok(t), failedItems: 1 }));
+
+    const [r] = await runWithRetryPasses(['a'], archive, base);
+
+    expect(archive).toHaveBeenCalledTimes(2);
+    expect(r.failedItems).toBe(1);
+    expect(r.recovered).toBeUndefined();
+  });
+
+  it('does not flag recovered when the read recovers but a save still fails', async () => {
+    let n = 0;
+    const archive = async (t: string): Promise<SourceResult> =>
+      ++n === 1 ? failed(t) : { ...ok(t), failedItems: 1 };
+
+    const [r] = await runWithRetryPasses(['a'], archive, base);
+
+    expect(r.error).toBeUndefined();
+    expect(r.failedItems).toBe(1);
+    expect(r.recovered).toBeUndefined();
+  });
 });

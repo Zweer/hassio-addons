@@ -1,7 +1,7 @@
 import type { SourceResult } from './types.js';
 
 export interface RetryPassOptions {
-  /** Extra passes over targets that failed in the previous pass (0 = none). */
+  /** Extra passes over targets that failed or left posts unsaved in the previous pass (0 = none). */
   passes: number;
   /** Pause (ms) before each extra pass. */
   pauseMs: number;
@@ -11,10 +11,16 @@ export interface RetryPassOptions {
   log?: (message: string) => void;
 }
 
+/** A result needs another pass when the read failed or any post was not saved. */
+const needsRetry = (r: SourceResult | undefined): boolean =>
+  r !== undefined && (r.error !== undefined || (r.failedItems ?? 0) > 0);
+
 /**
  * Run `archive` over every target, then re-run it (after a pause) over the
- * targets whose result carries an `error`, up to `passes` extra times. Returns
- * one result per target, in input order, keeping the latest attempt.
+ * targets that failed (`error`) or left posts unsaved (`failedItems`), up to
+ * `passes` extra times. `archive` must skip already-archived posts, so a retry
+ * only redoes the missing ones. Returns one result per target, in input order:
+ * the latest attempt, with the counts of earlier attempts folded in.
  */
 export async function runWithRetryPasses(
   targets: string[],
@@ -27,8 +33,20 @@ export async function runWithRetryPasses(
   const runPass = async (pending: string[]): Promise<void> => {
     for (const target of pending) {
       const result = await archive(target);
-      if (result.error !== undefined) failedOnce.add(target);
-      latest.set(target, result);
+      if (needsRetry(result)) failedOnce.add(target);
+      const prev = latest.get(target);
+      latest.set(
+        target,
+        prev
+          ? {
+              ...result,
+              bootstrap: prev.bootstrap,
+              newItems: prev.newItems + result.newItems,
+              newMediaFiles: prev.newMediaFiles + result.newMediaFiles,
+              previews: [...result.previews, ...prev.previews],
+            }
+          : result,
+      );
       if (options.delayMs > 0) await options.sleep(options.delayMs);
     }
   };
@@ -36,7 +54,7 @@ export async function runWithRetryPasses(
   await runPass(targets);
 
   for (let pass = 1; pass <= options.passes; pass += 1) {
-    const failed = targets.filter((t) => latest.get(t)?.error !== undefined);
+    const failed = targets.filter((t) => needsRetry(latest.get(t)));
     if (failed.length === 0) break;
     options.log?.(
       `${failed.length} target(s) failed — retry pass ${pass}/${options.passes} in ${options.pauseMs}ms`,
@@ -48,6 +66,6 @@ export async function runWithRetryPasses(
   return targets.flatMap((t) => {
     const r = latest.get(t);
     if (!r) return [];
-    return [r.error === undefined && failedOnce.has(t) ? { ...r, recovered: true } : r];
+    return [!needsRetry(r) && failedOnce.has(t) ? { ...r, recovered: true } : r];
   });
 }

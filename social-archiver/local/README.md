@@ -107,7 +107,12 @@ Without the `Makefile`, the equivalent raw command is:
 docker compose up --abort-on-container-exit --exit-code-from archiver
 ```
 
-Other handy `make` targets: `make down` (stop and remove the stack), `make logs`
+To archive a single source, pass a variable (`make` would swallow `--flags`):
+`make run NO_PINTEREST=1` (or `ONLY_INSTAGRAM=1`) runs Instagram only;
+`make run NO_INSTAGRAM=1` (or `ONLY_PINTEREST=1`) runs Pinterest only. They set
+`SA_SOURCES`, which you can also put in `.env` as a comma-separated list
+(`instagram,pinterest`, `instagram` or `pinterest`; empty = all; unknown names
+are rejected at startup). Other handy `make` targets: `make down` (stop and remove the stack), `make logs`
 (follow logs), `make build` (rebuild the archiver image without running).
 
 `accounts.txt`, `queries.txt`, `.env`, and `archive/` are gitignored.
