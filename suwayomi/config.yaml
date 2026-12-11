@@ -19,10 +19,12 @@ panel_title: Suwayomi
 map:
   - type: share
     read_only: false
-watchdog: http://[HOST]:[PORT:4567]/api/v1/settings/about
+# TCP check: under simple_login/ui_login the API answers 401 without a session,
+# so an HTTP check on /api/v1/settings/about would fail and restart the addon.
+watchdog: tcp://[HOST]:[PORT:4567]
 timeout: 120
 options:
-  auth_mode: basic_auth
+  auth_mode: simple_login
   download_as_cbz: true
   kcef_enabled: false
   web_ui_channel: STABLE

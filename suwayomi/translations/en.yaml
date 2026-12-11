@@ -2,9 +2,11 @@ configuration:
   auth_mode:
     name: Authentication Mode
     description: >-
-      How clients authenticate with the server. Use "basic_auth" (recommended)
-      for Mihon/remote access, "none" if you only read via the HA sidebar, or
-      "simple_login"/"ui_login" for the alternative login flows.
+      How clients authenticate with the server. Use "simple_login" (recommended,
+      login page with a session cookie), "none" if you only read via the HA
+      sidebar, or "ui_login" for the JWT-based login. "basic_auth" is
+      deprecated upstream and only needed for clients that cannot do a login
+      flow.
   auth_username:
     name: Username
     description: >-

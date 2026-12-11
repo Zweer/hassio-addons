@@ -1,163 +1,153 @@
 # =============================================================================
 # Suwayomi metrics for Home Assistant
 # =============================================================================
-# Query the Suwayomi GraphQL API (/api/graphql, POST) and expose the results as
-# HA sensors. No extra container/addon: these run inside HA Core.
+# Query the Suwayomi GraphQL API and expose the results as HA sensors. No extra
+# container/addon: everything runs inside HA Core.
 #
-# Syntax verified against the official HA "RESTful" integration docs
-# (Home Assistant 2026.9). Fields/queries verified against Suwayomi-Server
-# source (graphql/queries/*.kt).
+# Authentication: the addon defaults to auth_mode: simple_login, which accepts
+# neither HTTP Basic credentials nor a static token -- only a session cookie
+# from its login form. HA's REST platform cannot log in that way, so the data is
+# fetched by suwayomi_query.sh (next to this file), which logs in with curl and
+# prints the GraphQL response; `command_line` sensors run it and `template`
+# sensors expose the values. (With auth_mode: none you can use the script too.)
 #
 # ── SETUP ────────────────────────────────────────────────────────────────────
-# 1. The resource URL uses `homeassistant` as host (the addon is reachable from
-#    HA Core at the host's internal name on the addon's port). If that does not
-#    resolve in your setup, replace `homeassistant` with the addon slug host
-#    (e.g. `<hash>-suwayomi`, shown in the addon logs) or the LAN IP.
-# 2. auth_mode: basic_auth → put credentials in secrets.yaml:
-#       suwayomi_user: youruser
-#       suwayomi_pass: yourpass
-#    If auth_mode: none, delete the `authentication/username/password` lines.
-# 3. Reload: Developer Tools → YAML → "REST entities", or restart HA.
+# 1. Copy suwayomi_query.sh to /config/scripts/suwayomi_query.sh.
+# 2. Add two entries to secrets.yaml (one line each). The host is `homeassistant`
+#    (the addon is reachable from HA Core on the addon's port); if that does not
+#    resolve, use the addon container name (`<hash>-suwayomi`, shown in the
+#    addon logs) or the LAN IP. The username/password are the addon's
+#    auth_username / auth_password; avoid spaces and quotes in them.
+#       suwayomi_cmd_fast: "sh /config/scripts/suwayomi_query.sh http://homeassistant:4567 YOUR_USER YOUR_PASS fast"
+#       suwayomi_cmd_slow: "sh /config/scripts/suwayomi_query.sh http://homeassistant:4567 YOUR_USER YOUR_PASS slow"
+# 3. Restart HA (command_line entries are not reloadable from the UI).
+#
+# Entity ids are the same as with the old REST version, so ha-dashboard.yaml and
+# ha-discord-alerts.yaml keep working. When the server is unreachable or the
+# login fails, all sensors become `unavailable`.
 # =============================================================================
 
-rest:
-  # --- Poll 1: library counts + last update (every 5 min) --------------------
-  - resource: "http://homeassistant:4567/api/graphql"
-    method: POST
-    scan_interval: 300
-    timeout: 30
-    headers:
-      Content-Type: application/json
-    # Remove the next 3 lines if auth_mode: none
-    authentication: basic
-    username: !secret suwayomi_user
-    password: !secret suwayomi_pass
-    payload: >-
-      {"query":"{ library: mangas(condition:{inLibrary:true}){ totalCount }
-      unread: chapters(condition:{isRead:false,isDownloaded:false}){ totalCount }
-      downloaded: chapters(condition:{isDownloaded:true}){ totalCount }
-      categories { totalCount } sources { totalCount }
-      lastUpdateTimestamp { timestamp }
-      libraryUpdateStatus { jobsInfo { isRunning totalJobs finishedJobs } } }"}
-    sensor:
+command_line:
+  # Download queue + library update status (every 30s).
+  - sensor:
+      name: "Suwayomi Poll Fast"
+      unique_id: suwayomi_poll_fast
+      command: !secret suwayomi_cmd_fast
+      scan_interval: 30
+      command_timeout: 30
+      value_template: "{{ 'ok' if value_json.data is defined else 'error' }}"
+      json_attributes:
+        - data
+  # Library counts + server version (every 5 min).
+  - sensor:
+      name: "Suwayomi Poll Slow"
+      unique_id: suwayomi_poll_slow
+      command: !secret suwayomi_cmd_slow
+      scan_interval: 300
+      command_timeout: 30
+      value_template: "{{ 'ok' if value_json.data is defined else 'error' }}"
+      json_attributes:
+        - data
+
+template:
+  - sensor:
+      # --- From the slow poll ------------------------------------------------
       - name: "Suwayomi Library"
         unique_id: suwayomi_library
-        value_template: "{{ value_json.data.library.totalCount }}"
+        availability: &slow_ok "{{ is_state('sensor.suwayomi_poll_slow', 'ok') }}"
+        state: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').library.totalCount }}"
         unit_of_measurement: "manga"
         state_class: measurement
         icon: mdi:bookshelf
 
       - name: "Suwayomi Unread"
         unique_id: suwayomi_unread
-        value_template: "{{ value_json.data.unread.totalCount }}"
+        availability: *slow_ok
+        state: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').unread.totalCount }}"
         unit_of_measurement: "chapters"
         state_class: measurement
         icon: mdi:book-clock
 
       - name: "Suwayomi Downloaded"
         unique_id: suwayomi_downloaded
-        value_template: "{{ value_json.data.downloaded.totalCount }}"
+        availability: *slow_ok
+        state: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').downloaded.totalCount }}"
         unit_of_measurement: "chapters"
         state_class: measurement
         icon: mdi:download-box
 
       - name: "Suwayomi Categories"
         unique_id: suwayomi_categories
-        value_template: "{{ value_json.data.categories.totalCount }}"
+        availability: *slow_ok
+        state: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').categories.totalCount }}"
         unit_of_measurement: "categories"
         state_class: measurement
         icon: mdi:tag-multiple
 
       - name: "Suwayomi Sources"
         unique_id: suwayomi_sources
-        value_template: "{{ value_json.data.sources.totalCount }}"
+        availability: *slow_ok
+        state: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').sources.totalCount }}"
         unit_of_measurement: "sources"
         state_class: measurement
         icon: mdi:puzzle
 
       # Last time the library "search for new chapters" (update) completed.
-      # timestamp is epoch milliseconds → convert to a HA timestamp device_class.
+      # The server reports epoch milliseconds as a string ("0" = never).
       - name: "Suwayomi Last Library Update"
         unique_id: suwayomi_last_library_update
+        availability: *slow_ok
         device_class: timestamp
         icon: mdi:update
-        value_template: >-
-          {% set ts = value_json.data.lastUpdateTimestamp.timestamp | int(0) %}
+        state: >-
+          {% set ts = state_attr('sensor.suwayomi_poll_slow', 'data').lastUpdateTimestamp.timestamp | int(0) %}
           {% if ts > 0 %}
-            {{ (ts / 1000) | timestamp_utc }}
+            {{ (ts / 1000) | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) }}
           {% else %}
             {{ None }}
           {% endif %}
 
-      # Whether a library update ("search new chapters") is running right now.
-      - name: "Suwayomi Library Updating"
-        unique_id: suwayomi_library_updating
-        icon: mdi:progress-clock
-        value_template: >-
-          {{ value_json.data.libraryUpdateStatus.jobsInfo.isRunning }}
-        json_attributes_path: "$.data.libraryUpdateStatus.jobsInfo"
-        json_attributes:
-          - isRunning
-          - totalJobs
-          - finishedJobs
+      - name: "Suwayomi Version"
+        unique_id: suwayomi_version
+        availability: *slow_ok
+        icon: mdi:information-outline
+        state: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').aboutServer.version | default('unknown') }}"
+        attributes:
+          name: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').aboutServer.name }}"
+          revision: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').aboutServer.revision }}"
+          buildType: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').aboutServer.buildType }}"
+          buildTime: "{{ state_attr('sensor.suwayomi_poll_slow', 'data').aboutServer.buildTime }}"
 
-  # --- Poll 2: download queue (every 30s) ------------------------------------
-  - resource: "http://homeassistant:4567/api/graphql"
-    method: POST
-    scan_interval: 30
-    timeout: 15
-    headers:
-      Content-Type: application/json
-    # Remove the next 3 lines if auth_mode: none
-    authentication: basic
-    username: !secret suwayomi_user
-    password: !secret suwayomi_pass
-    payload: >-
-      {"query":"{ downloadStatus { state queue { progress
-      chapter { name } manga { title } } } }"}
-    sensor:
+      # --- From the fast poll ------------------------------------------------
       - name: "Suwayomi Downloads Queue"
         unique_id: suwayomi_downloads_queue
-        value_template: "{{ value_json.data.downloadStatus.queue | count }}"
+        availability: &fast_ok "{{ is_state('sensor.suwayomi_poll_fast', 'ok') }}"
+        state: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').downloadStatus.queue | count }}"
         unit_of_measurement: "items"
         state_class: measurement
         icon: mdi:download-multiple
-        json_attributes_path: "$.data.downloadStatus"
-        json_attributes:
-          - state
-          - queue
+        attributes:
+          state: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').downloadStatus.state }}"
+          queue: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').downloadStatus.queue }}"
 
       - name: "Suwayomi Downloader State"
         unique_id: suwayomi_downloader_state
-        value_template: "{{ value_json.data.downloadStatus.state }}"
+        availability: *fast_ok
         icon: mdi:download-network
+        state: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').downloadStatus.state }}"
 
-  # --- Poll 3: server version/about (hourly) ---------------------------------
-  - resource: "http://homeassistant:4567/api/v1/settings/about"
-    method: GET
-    scan_interval: 3600
-    timeout: 15
-    # Remove the next 3 lines if auth_mode: none
-    authentication: basic
-    username: !secret suwayomi_user
-    password: !secret suwayomi_pass
-    sensor:
-      - name: "Suwayomi Version"
-        unique_id: suwayomi_version
-        value_template: "{{ value_json.version | default('unknown') }}"
-        icon: mdi:information-outline
-        json_attributes:
-          - name
-          - version
-          - revision
-          - buildType
-          - buildTime
+      # Whether a library update ("search new chapters") is running right now.
+      - name: "Suwayomi Library Updating"
+        unique_id: suwayomi_library_updating
+        availability: *fast_ok
+        icon: mdi:progress-clock
+        state: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').libraryUpdateStatus.jobsInfo.isRunning }}"
+        attributes:
+          isRunning: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').libraryUpdateStatus.jobsInfo.isRunning }}"
+          totalJobs: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').libraryUpdateStatus.jobsInfo.totalJobs }}"
+          finishedJobs: "{{ state_attr('sensor.suwayomi_poll_fast', 'data').libraryUpdateStatus.jobsInfo.finishedJobs }}"
 
-# =============================================================================
-# TEMPLATE HELPERS (optional)
-# =============================================================================
-template:
-  - sensor:
+      # --- Helper ------------------------------------------------------------
       - name: "Suwayomi Active Download"
         unique_id: suwayomi_active_download
         icon: mdi:progress-download

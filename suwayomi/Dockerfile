@@ -1,7 +1,8 @@
 # Pinned to a specific upstream stable tag (not the floating `stable` tag) so a
-# rebuild never silently pulls a new version. Dependabot bumps it via PRs.
-ARG BUILD_FROM=ghcr.io/suwayomi/suwayomi-server:v2.4.2366
-FROM ${BUILD_FROM}
+# rebuild never silently pulls a new version. The tag must stay in a literal
+# FROM line: Dependabot does not resolve `FROM ${BUILD_FROM}` ARG defaults, so
+# an ARG-based pin never receives bump PRs.
+FROM ghcr.io/suwayomi/suwayomi-server:v2.4.2373
 
 # Labels required by Home Assistant Supervisor
 ARG BUILD_VERSION
