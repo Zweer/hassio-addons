@@ -251,6 +251,12 @@ Everything lives under a single `/share/romm` folder, so it is easy to back up
 or move to external storage later (just relocate that one folder). It is a
 single filesystem, so the hardlinks RomM makes between these subfolders work.
 
+## Upgrading
+
+Updating from RomM 5.4.x to 5.5.x runs several long database migrations on the
+first start. On a large library they can take a while, so do not restart the
+addon while they run. Back up the addon (and the MariaDB addon) first.
+
 ## Links
 
 - [RomM](https://github.com/rommapp/romm) · [Docs](https://docs.romm.app/) · [Supported platforms](https://docs.romm.app/latest/Platforms-and-Players/Supported-Platforms/)

@@ -6,10 +6,11 @@
 # the Raspberry Pi 4 (aarch64) is covered. The plain tag (not -slim) is required:
 # it is the one carrying the in-browser players.
 #
-# BUILD_FROM is pinned to a specific upstream tag by the CI build args so that a
-# rebuild never silently pulls a new major. Dependabot bumps it via PRs.
-ARG BUILD_FROM=ghcr.io/rommapp/romm:5.4.1
-FROM ${BUILD_FROM}
+# Pinned to a specific upstream tag (never a floating one) so a rebuild never
+# silently pulls a new major. The tag must stay in a literal FROM line:
+# Dependabot does not resolve `FROM ${BUILD_FROM}` ARG defaults, so an ARG-based
+# pin never receives bump PRs.
+FROM ghcr.io/rommapp/romm:5.5.2
 
 # Labels required by the Home Assistant Supervisor.
 ARG BUILD_VERSION
