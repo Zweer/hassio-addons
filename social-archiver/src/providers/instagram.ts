@@ -61,7 +61,14 @@ export interface InstagramProviderOptions {
   maxDownloadBytes?: number;
   byparrUrl?: string;
   byparrTimeoutMs?: number;
+  /** Per-request timeout (ms) for the first attempt (client default: 30000). */
+  timeoutMs?: number;
+  /** Retries for transient failures, including HTTP 500 (client default: 2). */
+  maxRetries?: number;
 }
+
+/** Per-retry timeout multiplier: attempt n waits `timeoutMs * 1.5 ** n`. */
+const TIMEOUT_GROWTH = 1.5;
 
 /**
  * Instagram source backed by `@zweer/storynavigation-client`. `kind: 'account'`
@@ -74,7 +81,14 @@ export class InstagramProvider implements IngestProvider {
   private readonly client: StoryNavigationClient;
 
   constructor(options: InstagramProviderOptions = {}) {
-    const clientOptions: StoryNavigationClientOptions = {};
+    // StoryNavigation is slow and flaky: get-user-medias sometimes answers 500
+    // before succeeding on retry, and calls can take 20-90s.
+    const clientOptions: StoryNavigationClientOptions = {
+      retryServerErrors: true,
+      timeoutGrowth: TIMEOUT_GROWTH,
+    };
+    if (options.timeoutMs !== undefined) clientOptions.timeoutMs = options.timeoutMs;
+    if (options.maxRetries !== undefined) clientOptions.maxRetries = options.maxRetries;
     if (options.maxDownloadBytes !== undefined) {
       clientOptions.maxDownloadBytes = options.maxDownloadBytes;
     }

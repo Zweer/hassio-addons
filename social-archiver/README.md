@@ -104,6 +104,10 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | `max_download_mb` | `SA_MAX_DOWNLOAD_MB` | per-file cap |
 | `byparr_url` | `SA_BYPARR_URL` | FlareSolverr-compatible solver |
 | `byparr_timeout_ms` | `SA_BYPARR_TIMEOUT_MS` | app-side solve cap (home-page solve; cold start covered by healthcheck) |
+| `instagram_timeout_ms` | `SA_INSTAGRAM_TIMEOUT_MS` | StoryNavigation per-request timeout (first attempt, ×1.5 per retry; default 60000) |
+| `instagram_retries` | `SA_INSTAGRAM_RETRIES` | retries per request incl. HTTP 500 (default 3) |
+| `retry_passes` | `SA_RETRY_PASSES` | extra passes over accounts that failed (default 1, `0` disables) |
+| `retry_pause_ms` | `SA_RETRY_PAUSE_MS` | pause before each extra pass (default 60000) |
 
 ## Development
 

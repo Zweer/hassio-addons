@@ -47,6 +47,18 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_BYPARR_TIMEOUT_MS
   SA_BYPARR_TIMEOUT_MS=$(jq -r '.byparr_timeout_ms // empty' "$HASSIO_CONFIG")
 
+  export SA_INSTAGRAM_TIMEOUT_MS
+  SA_INSTAGRAM_TIMEOUT_MS=$(jq -r '.instagram_timeout_ms // empty' "$HASSIO_CONFIG")
+
+  export SA_INSTAGRAM_RETRIES
+  SA_INSTAGRAM_RETRIES=$(jq -r '.instagram_retries // empty' "$HASSIO_CONFIG")
+
+  export SA_RETRY_PASSES
+  SA_RETRY_PASSES=$(jq -r '.retry_passes // empty' "$HASSIO_CONFIG")
+
+  export SA_RETRY_PAUSE_MS
+  SA_RETRY_PAUSE_MS=$(jq -r '.retry_pause_ms // empty' "$HASSIO_CONFIG")
+
 elif [ -f "$LOCAL_ENV" ]; then
   echo "[social-archiver] Running locally — reading config from .env"
   while IFS= read -r line; do

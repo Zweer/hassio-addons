@@ -50,6 +50,20 @@ export interface Config {
    * cold-start solve (the stealth browser can take 2-3 min under load).
    */
   byparrTimeoutMs?: number;
+  /**
+   * StoryNavigation per-request timeout (ms) for the first attempt; it grows
+   * on each retry. The site regularly takes 20-90s to answer.
+   */
+  instagramTimeoutMs: number;
+  /** Retries per Instagram request for transient failures (incl. HTTP 500). */
+  instagramRetries: number;
+  /**
+   * Extra passes over Instagram accounts whose fetch failed in the previous
+   * pass (0 disables the second pass).
+   */
+  retryPasses: number;
+  /** Pause (ms) before each extra pass, giving the site time to recover. */
+  retryPauseMs: number;
 }
 
 /** Thrown when the config is invalid; the orchestrator fails fast on this. */
@@ -165,6 +179,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     requestDelayMs: parseInt10(env.SA_REQUEST_DELAY_MS, 1500),
     notifyEmpty: parseBool(env.SA_NOTIFY_EMPTY, false),
     outputDir: (env.SA_OUTPUT_DIR ?? '/share/social-archiver').trim(),
+    instagramTimeoutMs: Math.max(1000, parseInt10(env.SA_INSTAGRAM_TIMEOUT_MS, 60_000)),
+    instagramRetries: Math.max(0, parseInt10(env.SA_INSTAGRAM_RETRIES, 3)),
+    retryPasses: Math.max(0, parseInt10(env.SA_RETRY_PASSES, 1)),
+    retryPauseMs: Math.max(0, parseInt10(env.SA_RETRY_PAUSE_MS, 60_000)),
   };
 
   const webhook = env.SA_DISCORD_WEBHOOK_URL?.trim();
