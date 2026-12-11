@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/Zweer/hassio-addons/compare/romm-v0.1.4...romm-v0.1.5) (2026-12-11)
+
+
+### Features
+
+* **romm:** pin upstream in a literal FROM and bump to 5.5.2 ([#83](https://github.com/Zweer/hassio-addons/issues/83)) ([158fb53](https://github.com/Zweer/hassio-addons/commit/158fb5315fb2af493a45b6b28cb7888f5bc57e82))
+
 ## [0.1.4](https://github.com/Zweer/hassio-addons/compare/romm-v0.1.3...romm-v0.1.4) (2026-11-09)
 
 
