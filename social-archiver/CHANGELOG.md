@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.3...social-archiver-v0.1.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* **social-archiver:** recreate archiver container on every make run ([#96](https://github.com/Zweer/hassio-addons/issues/96)) ([3ccf5e0](https://github.com/Zweer/hassio-addons/commit/3ccf5e06cdd302fa54f735e3caaa7fc9e2a8652f))
+
 ## [0.1.3](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.2...social-archiver-v0.1.3) (2026-12-11)
 
 
