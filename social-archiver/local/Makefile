@@ -29,7 +29,13 @@ SOURCES_ENV := $(if $(PICK_INSTAGRAM),SA_SOURCES=instagram )$(if $(PICK_PINTERES
 # Without it, `docker compose up` reuses a cached image and silently runs STALE
 # code after you edit the source — so a code change wouldn't take effect until a
 # manual `make build`. Always building keeps `make run` honest.
+# The archiver container is also removed before every run (`rm -f`, archiver
+# only — Byparr is left alone). Compose otherwise reuses the old container, and
+# its single-file bind mounts (accounts.txt / queries.txt) stay pinned to the
+# old inode: after an editor rewrites those files the start fails with
+# "error mounting ... no such file or directory" (exit 127).
 run:
+	$(COMPOSE) rm -f archiver
 	$(SOURCES_ENV)$(COMPOSE) up --build $(RUN_FLAGS)
 
 ## build: rebuild the archiver image without running a pass
