@@ -16,7 +16,7 @@ Discord summary of what was downloaded.
 | Source | Unit of work | Backed by | Status |
 | --- | --- | --- | --- |
 | `instagram` | a public username → its latest posts | [`@zweer/storynavigation-client`](https://github.com/Zweer/storynavigation-client) (StoryNavigation mirror) | ✅ working |
-| `pinterest` | a search query → its pins + related searches | Pinterest's internal `/resource/BaseSearchResource/get/` JSON endpoint via a Byparr session | 🚧 stub (Phase A) — real impl in Phase B |
+| `pinterest` | a search query → its pins + related searches | Pinterest's internal `/resource/BaseSearchResource/get/` JSON endpoint via a Byparr session | ✅ working |
 
 The whole thing is built on a **source-agnostic abstraction** (`src/types.ts`):
 a provider takes one `target` (a username or a query) and returns one

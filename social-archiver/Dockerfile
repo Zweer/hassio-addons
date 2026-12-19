@@ -1,4 +1,4 @@
-ARG BUILD_FROM=node:24-alpine
+ARG BUILD_FROM=node:26-alpine
 
 # ─── Build stage: install deps + bundle everything into one file ─────────────
 FROM ${BUILD_FROM} AS builder
