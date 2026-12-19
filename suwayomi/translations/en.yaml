@@ -42,3 +42,9 @@ configuration:
     name: SOCKS5 Proxy Port
     description: >-
       Optional SOCKS5 proxy port (required if a proxy host is set).
+  flaresolverr_url:
+    name: FlareSolverr / Byparr URL
+    description: >-
+      Optional URL of a FlareSolverr-compatible service (FlareSolverr or
+      Byparr) used to solve Cloudflare challenges, e.g. http://192.168.1.10:8191.
+      Leave empty to keep FlareSolverr disabled.
