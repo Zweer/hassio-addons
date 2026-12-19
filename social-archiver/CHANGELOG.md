@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.4...social-archiver-v0.1.5) (2026-12-19)
+
+
+### Bug Fixes
+
+* **social-archiver:** config validation, translations, deps to latest ([#100](https://github.com/Zweer/hassio-addons/issues/100)) ([f56a563](https://github.com/Zweer/hassio-addons/commit/f56a563857833b80f9033fb7e73e2a3aa5d4b1e6))
+
 ## [0.1.4](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.3...social-archiver-v0.1.4) (2026-12-15)
 
 
