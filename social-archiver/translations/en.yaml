@@ -1,0 +1,69 @@
+configuration:
+  instagram:
+    name: Instagram
+    description: >-
+      Instagram source settings. Add the public usernames to archive under
+      "accounts".
+  pinterest:
+    name: Pinterest
+    description: >-
+      Pinterest source settings: seed search queries and traversal limits
+      (depth, images per query, total queries per run).
+  discord_webhook_url:
+    name: Discord Webhook URL
+    description: >-
+      Optional Discord webhook that receives a summary of what each run
+      downloaded.
+  request_delay_ms:
+    name: Request Delay (ms)
+    description: >-
+      Delay between requests and downloads, to be gentle on the sources.
+      Default 1500.
+  notify_empty:
+    name: Notify When Empty
+    description: >-
+      Send the Discord summary even when nothing new was downloaded.
+  output_dir:
+    name: Output Directory
+    description: >-
+      Archive root. Defaults to /share/social-archiver.
+  max_download_mb:
+    name: Max Download Size (MB)
+    description: >-
+      Optional cap on the size of a single downloaded media file. Leave unset
+      to use the client default.
+  byparr_url:
+    name: Byparr / FlareSolverr URL
+    description: >-
+      Base URL of a Byparr (FlareSolverr-compatible) service used to clear
+      Cloudflare challenges, e.g. http://192.168.1.10:8191. Needed for
+      Instagram (StoryNavigation) and Pinterest.
+  byparr_timeout_ms:
+    name: Byparr Timeout (ms)
+    description: >-
+      Maximum time Byparr may spend on a single solve. Leave unset to use the
+      client default.
+  instagram_timeout_ms:
+    name: Instagram Timeout (ms)
+    description: >-
+      StoryNavigation per-request timeout for the first attempt; it grows by
+      1.5x on each retry. Default 60000.
+  instagram_retries:
+    name: Instagram Retries
+    description: >-
+      Retries per Instagram request for transient failures, including HTTP
+      500. Default 3.
+  retry_passes:
+    name: Retry Passes
+    description: >-
+      Extra passes over Instagram accounts that failed or left posts unsaved.
+      0 disables. Default 1.
+  retry_pause_ms:
+    name: Retry Pause (ms)
+    description: >-
+      Pause before each extra retry pass. Default 60000.
+  sources:
+    name: Sources
+    description: >-
+      Sources to archive in a run (instagram, pinterest). Leave empty to run
+      all of them.
