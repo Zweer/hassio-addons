@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/Zweer/hassio-addons/compare/suwayomi-v0.1.4...suwayomi-v0.1.5) (2026-12-19)
+
+
+### Features
+
+* **suwayomi:** optional flaresolverr_url option for FlareSolverr/Byparr ([#98](https://github.com/Zweer/hassio-addons/issues/98)) ([deff492](https://github.com/Zweer/hassio-addons/commit/deff4924886bd1e05b8b1d99c4c011cb5eabec28))
+
 ## [0.1.4](https://github.com/Zweer/hassio-addons/compare/suwayomi-v0.1.3...suwayomi-v0.1.4) (2026-12-11)
 
 
