@@ -27,7 +27,6 @@ options:
   request_delay_ms: 1500
   notify_empty: false
   sources: []
-  byparr_url: ''
 schema:
   instagram:
     accounts:
