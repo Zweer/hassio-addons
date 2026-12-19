@@ -38,6 +38,7 @@ schema:
     - url
   socks_proxy_host: str?
   socks_proxy_port: port?
+  flaresolverr_url: url?
 environment: {}
 backup: hot
 backup_exclude:

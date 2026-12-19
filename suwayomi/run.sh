@@ -124,11 +124,20 @@ if [ -n "${SOCKS_HOST}" ] && [ -n "${SOCKS_PORT}" ]; then
     export SOCKS_PROXY_PORT="${SOCKS_PORT}"
 fi
 
+# Optional FlareSolverr-compatible service (FlareSolverr, Byparr, ...).
+# Left unset, FlareSolverr stays disabled (upstream default).
+FLARESOLVERR_URL_VAL="$(opt '.flaresolverr_url' '')"
+if [ -n "${FLARESOLVERR_URL_VAL}" ]; then
+    export FLARESOLVERR_ENABLED="true"
+    export FLARESOLVERR_URL="${FLARESOLVERR_URL_VAL}"
+fi
+
 log "Configuration:"
 log "  auth_mode      = ${AUTH_MODE_VAL}"
 log "  web_ui_channel = ${WEB_UI_CHANNEL}"
 log "  kcef_enabled   = ${KCEF_ENABLED}"
 log "  download_cbz   = ${DOWNLOAD_AS_CBZ}"
+log "  flaresolverr   = ${FLARESOLVERR_URL_VAL:-disabled}"
 log "  data dir       = ${DATA_DIR} (-> ${SUWAYOMI_HOME})"
 log "  downloads      = ${DOWNLOADS_DIR}"
 

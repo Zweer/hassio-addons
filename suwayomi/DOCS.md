@@ -37,6 +37,7 @@ locally and remotely.
 | `extension_repos` | `[]` | List of extension repository URLs (Mihon-compatible `*.json`/`*.min.json`). |
 | `socks_proxy_host` | — | Optional SOCKS5 proxy host for source traffic. |
 | `socks_proxy_port` | — | Optional SOCKS5 proxy port. |
+| `flaresolverr_url` | — | Optional URL of a FlareSolverr-compatible service (FlareSolverr or [Byparr](https://github.com/ThePhaseless/Byparr)), e.g. `http://100.117.95.54:8191`. When empty, FlareSolverr stays disabled. |
 
 > **Note on ingress + auth:** the HA sidebar (ingress) is already protected by
 > your Home Assistant login. When `auth_mode` is anything other than `none`,
