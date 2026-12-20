@@ -1,10 +1,10 @@
 name: Restic Server
-version: 2.0.0
+version: 3.0.0
 slug: restic-server
 description: >-
   Append-only restic REST server for encrypted off-site backups (one private
-  repository per user), published on a mapped port (default 8000). Also prunes the
-  repository locally on a schedule, so the remote client can never delete or
+  repository per user), published on a mapped port (default 8000). Also prunes
+  the repository locally on a schedule, so the remote client can never delete or
   rewrite its own backups.
 url: https://github.com/Zweer/hassio-addons
 arch:
