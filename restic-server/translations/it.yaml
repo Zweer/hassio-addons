@@ -1,0 +1,38 @@
+configuration:
+  listen_address:
+    name: Indirizzo di ascolto
+    description: >-
+      IP su cui si mette in ascolto rest-server. Usa l'IP tailnet di questo host
+      (es. 100.80.170.59) per renderlo raggiungibile solo via Tailscale. Gli
+      indirizzi wildcard (0.0.0.0, ::) vengono rifiutati.
+  port:
+    name: Porta
+    description: Porta TCP di rest-server (predefinita 8000).
+  username:
+    name: Utente
+    description: >-
+      Utente dei backup. Con i repository privati il repository del client e'
+      <nome> sotto /share/restic (percorso URL /<nome>/).
+  password:
+    name: Password
+    description: >-
+      Password dell'utente REST (htpasswd, bcrypt). Obbligatoria: se vuota
+      l'app non parte. Massimo 72 byte.
+  repository_password:
+    name: Password del repository
+    description: >-
+      La password del repository restic usata dal client (RESTIC_PASSWORD).
+      Serve solo al job locale di pulizia e controllo; se vuota il job e'
+      disattivato.
+  prune_enabled:
+    name: Pulizia pianificata
+    description: >-
+      Esegue ogni giorno "restic forget --keep-daily 7 --keep-weekly 4
+      --keep-monthly 6 --prune" e ogni domenica "restic check", direttamente
+      sul disco.
+  prune_time:
+    name: Orario pulizia
+    description: Orario giornaliero (HH:MM, 24h, nel fuso configurato) della pulizia.
+  timezone:
+    name: Fuso orario
+    description: Fuso IANA usato per la pianificazione (predefinito Europe/Rome).

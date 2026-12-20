@@ -50,6 +50,17 @@ One-shot, SSH-first, bidirectional Git sync for your Home Assistant config, runn
 
 See [`git-sync/DOCS.md`](git-sync/DOCS.md) for deploy-key setup, the fail-safe model, and HA automation examples.
 
+### 💾 [Restic Server](restic-server/)
+
+Append-only [restic](https://restic.net) REST server ([rest-server](https://github.com/restic/rest-server)) that receives encrypted backups from a remote host (e.g. a VPS) over Tailscale.
+
+- `--append-only --private-repos`: one repository per user, the client can never delete or rewrite its backups
+- Binds only to the tailnet IP (host network, wildcard addresses refused): nothing is exposed on the LAN
+- htpasswd generated at start from the options; no default password, refuses to start without one
+- Bundled `restic` runs a daily local `forget --prune` (7 daily / 4 weekly / 6 monthly) and a weekly `check` directly on `/share/restic`
+- aarch64 + amd64
+
+See [`restic-server/DOCS.md`](restic-server/DOCS.md) for the network model and client setup.
 
 ## Installation
 
