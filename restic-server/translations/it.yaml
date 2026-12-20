@@ -1,13 +1,6 @@
+network:
+  8000/tcp: Porta del server REST di restic
 configuration:
-  listen_address:
-    name: Indirizzo di ascolto
-    description: >-
-      IP su cui si mette in ascolto rest-server. Usa l'IP tailnet di questo host
-      (es. 100.80.170.59) per renderlo raggiungibile solo via Tailscale. Gli
-      indirizzi wildcard (0.0.0.0, ::) vengono rifiutati.
-  port:
-    name: Porta
-    description: Porta TCP di rest-server (predefinita 8000).
   users:
     name: Utenti
     description: >-

@@ -8,33 +8,42 @@ and prunes old snapshots locally with the bundled `restic` binary.
 
 ## Network model (read this first)
 
-The addon uses **`host_network: true`** and binds rest-server to **one address**
-(`listen_address`, default `100.80.170.59`, the Pi's tailnet IP) instead of
-`0.0.0.0`.
+The addon publishes **TCP port 8000** with Home Assistant's standard port
+mapping (`ports: 8000/tcp: 8000`), and rest-server listens on `0.0.0.0:8000`
+inside the container. To use another host port, change it in the addon's
+**Network** section; there is no `port` option.
 
-Why: Home Assistant's `ports:` mapping always publishes on all host interfaces
-(`0.0.0.0`), so the service would be reachable from the whole LAN and cannot be
-restricted to the tailnet. Binding to the tailnet address inside the host
-network namespace exposes the port **only on the `tailscale0` interface**.
+The port is therefore reachable on **every host interface**: the tailnet
+address (e.g. `100.80.170.59:8000`) **and the home LAN**. What protects it:
 
-- **Exposed on the LAN:** nothing. The port is not bound on the LAN address.
-- Wildcard addresses (`0.0.0.0`, `::`) are refused at startup.
-- The Tailscale addon (or the host's Tailscale) must be up so the address
-  exists. If it is not yet, the addon logs the problem and retries with backoff.
-- Traffic on the tailnet is already end-to-end encrypted by WireGuard, so the
-  REST server speaks plain HTTP. In addition, restic encrypts all data
-  client-side before upload, so the Pi never sees plaintext.
-- Trade-offs of host networking: the container shares the host network stack
-  (the port must be free on the host), and Home Assistant's **watchdog cannot be
-  used** (the Supervisor probes the host's address, not the tailnet one). Instead
-  `run.sh` restarts rest-server itself if it exits.
+- **REST authentication**: every request needs a valid user and password
+  (htpasswd, bcrypt). Without credentials the server answers `401`.
+- **Append-only + private repositories**: a user can only add data to
+  `/<username>/`, and can neither read other repositories nor delete or rewrite
+  anything.
+- **Client-side encryption**: restic encrypts everything before upload, so the
+  Pi never sees plaintext.
+
+The server speaks plain HTTP. Over the tailnet this is wrapped in WireGuard; on
+the LAN the traffic (REST password included) is not encrypted, so use the LAN
+only on a network you trust, and prefer the tailnet address from the remote
+client. The data itself stays encrypted by restic in both cases.
+
+Home Assistant's **watchdog** probes the port (`tcp://[HOST]:[PORT:8000]`) and
+restarts the addon if it stops answering. If rest-server exits, the addon exits
+too.
+
+### Upgrading from 2.x
+
+`listen_address` and `port` were removed together with `host_network`. Home
+Assistant ignores options that no longer exist in the schema (it logs a warning
+and drops them), so your `users` list and passwords are kept. After updating,
+check the **Network** section if you need a host port other than 8000.
 
 ## Options
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `listen_address` | IPv4 to bind (tailnet IP). Wildcards refused | `100.80.170.59` |
-| `port` | TCP port | `8000` |
 | `users` | List of backup users (see below). **At least one is required**: the addon refuses to start with an empty list | `[]` |
 | `prune_enabled` | Enable the scheduled prune/check | `true` |
 | `prune_time` | Daily time `HH:MM` for the prune | `04:30` |
@@ -73,7 +82,7 @@ a root-only per-user file via `RESTIC_PASSWORD_FILE`).
 ### Adding or revoking a user
 
 - **Add**: append an entry to `users`, save and restart the addon. The client
-  then runs `restic init` against `rest:http://<address>:<port>/<username>/`.
+  then runs `restic init` against `rest:http://<address>:<host port>/<username>/`.
 - **Revoke**: remove the entry and restart. The htpasswd file is regenerated at
   every start, so the user can no longer authenticate. Their repository stays on
   disk in `/share/restic/<username>` (and is no longer pruned); delete it
@@ -135,8 +144,8 @@ so the Pi can prune. Keep a copy of it offline: lost password means lost data.
 - *"No users configured"*: add at least one entry to `users` and restart.
 - *"User 'x': the 'password' option is empty"*: set that user's `password` and
   restart.
-- *rest-server exited ... cannot be bound*: the tailnet IP is not present on the
-  host yet or `listen_address` is wrong. Check Tailscale.
+- *Connection refused*: check that the addon is running and that the host port
+  in the **Network** section is the one used in the client URL.
 - *401 Unauthorized*: wrong REST user or password, or the URL path does not match
   the username (`/nidorino/`).
 - *Maintenance skipped: no restic repository*: run `restic init` from the client.

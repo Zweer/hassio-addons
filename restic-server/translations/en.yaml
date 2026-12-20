@@ -1,13 +1,6 @@
+network:
+  8000/tcp: Restic REST server port
 configuration:
-  listen_address:
-    name: Listen Address
-    description: >-
-      IP address rest-server binds to. Use the tailnet IP of this host (e.g.
-      100.80.170.59) so it is reachable only over Tailscale. Wildcard addresses
-      (0.0.0.0, ::) are refused.
-  port:
-    name: Port
-    description: TCP port rest-server listens on (default 8000).
   users:
     name: Users
     description: >-
