@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/Zweer/hassio-addons/compare/restic-server-v2.0.0...restic-server-v3.0.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **restic-server:** the `listen_address` and `port` options and host_network are removed. The port is now published on all host interfaces (tailnet and home LAN); change the host port from the addon Network section. Access is protected by REST passwords, append-only mode, private repositories and client-side encryption. Existing `users` are preserved: Home Assistant drops options that are no longer in the schema.
+
+### Bug Fixes
+
+* **restic-server:** publish the port with the standard mapping instead of host network ([#107](https://github.com/Zweer/hassio-addons/issues/107)) ([b32075b](https://github.com/Zweer/hassio-addons/commit/b32075b23742ca2869640b63eec704b0fd1d65a2))
+
 ## [2.0.0](https://github.com/Zweer/hassio-addons/compare/restic-server-v1.0.0...restic-server-v2.0.0) (2026-12-20)
 
 
