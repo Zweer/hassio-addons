@@ -50,6 +50,13 @@
       "extra-files": [
         "config.yaml"
       ]
+    },
+    "restic-server": {
+      "component": "restic-server",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "config.yaml"
+      ]
     }
   }
 }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Restic Server">
+  <rect width="512" height="512" rx="96" fill="#1b2430"/>
+  <rect x="96" y="112" width="320" height="76" rx="22" fill="#3fb6a8"/>
+  <rect x="96" y="218" width="320" height="76" rx="22" fill="#3fb6a8"/>
+  <rect x="96" y="324" width="320" height="76" rx="22" fill="#3fb6a8"/>
+  <circle cx="148" cy="150" r="14" fill="#1b2430"/>
+  <circle cx="148" cy="256" r="14" fill="#1b2430"/>
+  <circle cx="148" cy="362" r="14" fill="#1b2430"/>
+</svg>

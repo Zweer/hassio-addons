@@ -1,0 +1,36 @@
+configuration:
+  listen_address:
+    name: Listen Address
+    description: >-
+      IP address rest-server binds to. Use the tailnet IP of this host (e.g.
+      100.80.170.59) so it is reachable only over Tailscale. Wildcard addresses
+      (0.0.0.0, ::) are refused.
+  port:
+    name: Port
+    description: TCP port rest-server listens on (default 8000).
+  username:
+    name: Username
+    description: >-
+      Backup user. With private repositories the client's repository is
+      <this name> under /share/restic (URL path /<name>/).
+  password:
+    name: Password
+    description: >-
+      Password for the REST user (htpasswd, bcrypt). Required: the addon does
+      not start if it is empty. Maximum 72 bytes.
+  repository_password:
+    name: Repository Password
+    description: >-
+      The restic repository password the client uses (RESTIC_PASSWORD). Needed
+      only by the local prune and check job; leave empty to disable the job.
+  prune_enabled:
+    name: Enable Scheduled Prune
+    description: >-
+      Run "restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6
+      --prune" every day and "restic check" every Sunday, directly on the disk.
+  prune_time:
+    name: Prune Time
+    description: Daily time (HH:MM, 24h, in the configured timezone) for the prune job.
+  timezone:
+    name: Timezone
+    description: IANA timezone used for the schedule (default Europe/Rome).
