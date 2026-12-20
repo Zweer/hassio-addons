@@ -8,21 +8,15 @@ configuration:
   port:
     name: Port
     description: TCP port rest-server listens on (default 8000).
-  username:
-    name: Username
+  users:
+    name: Users
     description: >-
-      Backup user. With private repositories the client's repository is
-      <this name> under /share/restic (URL path /<name>/).
-  password:
-    name: Password
-    description: >-
-      Password for the REST user (htpasswd, bcrypt). Required: the addon does
-      not start if it is empty. Maximum 72 bytes.
-  repository_password:
-    name: Repository Password
-    description: >-
-      The restic repository password the client uses (RESTIC_PASSWORD). Needed
-      only by the local prune and check job; leave empty to disable the job.
+      List of backup users. Each entry has a username (its private repository
+      is /share/restic/<username>, URL path /<username>/), a REST password
+      (required, max 72 bytes, the addon does not start without it) and the
+      restic repository password (RESTIC_PASSWORD) used only by the local prune
+      and check job; leave it empty to disable the job for that user. At least
+      one user is required.
   prune_enabled:
     name: Enable Scheduled Prune
     description: >-

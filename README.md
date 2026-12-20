@@ -56,8 +56,8 @@ Append-only [restic](https://restic.net) REST server ([rest-server](https://gith
 
 - `--append-only --private-repos`: one repository per user, the client can never delete or rewrite its backups
 - Binds only to the tailnet IP (host network, wildcard addresses refused): nothing is exposed on the LAN
-- htpasswd generated at start from the options; no default password, refuses to start without one
-- Bundled `restic` runs a daily local `forget --prune` (7 daily / 4 weekly / 6 monthly) and a weekly `check` directly on `/share/restic`
+- Multi-user: each entry of `users` gets its own private repository and REST password; htpasswd generated at start, no default secrets, refuses to start without valid users
+- Bundled `restic` runs a daily local `forget --prune` (7 daily / 4 weekly / 6 monthly) and a weekly `check` for every user, directly on `/share/restic`
 - aarch64 + amd64
 
 See [`restic-server/DOCS.md`](restic-server/DOCS.md) for the network model and client setup.
