@@ -52,10 +52,10 @@ See [`git-sync/DOCS.md`](git-sync/DOCS.md) for deploy-key setup, the fail-safe m
 
 ### 💾 [Restic Server](restic-server/)
 
-Append-only [restic](https://restic.net) REST server ([rest-server](https://github.com/restic/rest-server)) that receives encrypted backups from a remote host (e.g. a VPS) over Tailscale.
+Append-only [restic](https://restic.net) REST server ([rest-server](https://github.com/restic/rest-server)) that receives encrypted backups from a remote host (e.g. a VPS), typically over Tailscale.
 
 - `--append-only --private-repos`: one repository per user, the client can never delete or rewrite its backups
-- Binds only to the tailnet IP (host network, wildcard addresses refused): nothing is exposed on the LAN
+- Standard port mapping (8000, changeable in the Network section): reachable from the tailnet and the home LAN, protected by REST passwords, append-only mode and client-side encryption
 - Multi-user: each entry of `users` gets its own private repository and REST password; htpasswd generated at start, no default secrets, refuses to start without valid users
 - Bundled `restic` runs a daily local `forget --prune` (7 daily / 4 weekly / 6 monthly) and a weekly `check` for every user, directly on `/share/restic`
 - aarch64 + amd64

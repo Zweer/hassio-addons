@@ -4,12 +4,12 @@
 # Restic Server - append-only restic REST server + scheduled local prune
 #
 #   1. Read the HA addon options from /data/options.json.
-#   2. Refuse to start without valid users (unique names, REST password each);
-#      refuse wildcard listen addresses.
+#   2. Refuse to start without valid users (unique names, REST password each).
+#      rest-server listens on 0.0.0.0:8000 in the container; HA maps the host port.
 #   3. Build the htpasswd file (bcrypt) with every user.
 #   4. Start the scheduler (daily forget+prune, weekly check) in the background.
-#   5. Run rest-server in the foreground (--append-only --private-repos),
-#      restarting it if it exits (e.g. tailnet interface not up yet).
+#   5. Run rest-server in the foreground (--append-only --private-repos); the
+#      HA watchdog (tcp) restarts the addon if the port stops answering.
 #
 # SECRETS: never `set -x`, never put a password on a command line. The REST
 # passwords reach htpasswd on stdin; each repository password reaches restic via
@@ -37,20 +37,12 @@ die()   { error "$@"; exit 1; }
 opt() { jq -r --arg k "$1" --arg d "${2:-}" 'if .[$k] == null then $d else .[$k] end | tostring' "${OPTIONS_FILE}"; }
 
 # --- Options ------------------------------------------------------------------
-LISTEN_ADDRESS="$(opt listen_address 100.80.170.59)"
-PORT="$(opt port 8000)"
+LISTEN="0.0.0.0:8000"
 PRUNE_ENABLED="$(opt prune_enabled true)"
 PRUNE_TIME="$(opt prune_time 04:30)"
 TIMEZONE="$(opt timezone Europe/Rome)"
 
 # --- Validation ---------------------------------------------------------------
-case "${LISTEN_ADDRESS}" in
-    ''|0.0.0.0|::|'[::]'|'*')
-        die "Refusing to listen on a wildcard address ('${LISTEN_ADDRESS}'): it would expose the server on the LAN. Set 'listen_address' to this host's tailnet IP." ;;
-esac
-if ! [[ "${LISTEN_ADDRESS}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    die "Invalid 'listen_address' '${LISTEN_ADDRESS}': expected an IPv4 address."
-fi
 if ! [[ "${PRUNE_TIME}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
     die "Invalid 'prune_time' '${PRUNE_TIME}': expected HH:MM (24h)."
 fi
@@ -201,25 +193,21 @@ trap cleanup TERM INT
 
 info "Data: ${DATA_DIR} (one repository per user: ${DATA_DIR}/<username>)"
 info "Mode: append-only, private repositories."
-info "Listening on http://${LISTEN_ADDRESS}:${PORT}/<username>/"
+info "Listening on http://${LISTEN}/<username>/ (container port; host port is set in the addon Network section)."
 
-delay=5
-while true; do
-    started="$(date +%s)"
-    rest-server \
-        --path "${DATA_DIR}" \
-        --htpasswd-file "${HTPASSWD_FILE}" \
-        --listen "${LISTEN_ADDRESS}:${PORT}" \
-        --append-only \
-        --private-repos &
-    RS_PID=$!
-    rc=0
-    wait "${RS_PID}" || rc=$?
-    RS_PID=""
-    # A signal handled by the trap interrupts `wait` with rc>128; cleanup exits.
-    if [ $(( $(date +%s) - started )) -gt 60 ]; then delay=5; fi
-    error "rest-server exited (code ${rc}). If the tailnet interface is not up yet, address ${LISTEN_ADDRESS} cannot be bound. Retrying in ${delay}s."
-    sleep "${delay}" &
-    wait $! || true
-    [ "${delay}" -lt 60 ] && delay=$(( delay * 2 ))
-done
+rest-server \
+    --path "${DATA_DIR}" \
+    --htpasswd-file "${HTPASSWD_FILE}" \
+    --listen "${LISTEN}" \
+    --append-only \
+    --private-repos &
+RS_PID=$!
+rc=0
+wait "${RS_PID}" || rc=$?
+RS_PID=""
+error "rest-server exited (code ${rc}); stopping so Home Assistant can restart the addon."
+if [ -n "${SCHED_PID}" ]; then
+    pkill -P "${SCHED_PID}" 2>/dev/null || true
+    kill "${SCHED_PID}" 2>/dev/null || true
+fi
+exit "${rc}"
