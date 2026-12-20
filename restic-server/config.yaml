@@ -1,5 +1,5 @@
 name: Restic Server
-version: 1.0.0
+version: 2.0.0
 slug: restic-server
 description: >-
   Append-only restic REST server for encrypted off-site backups (one private
