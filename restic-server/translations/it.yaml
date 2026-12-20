@@ -8,22 +8,15 @@ configuration:
   port:
     name: Porta
     description: Porta TCP di rest-server (predefinita 8000).
-  username:
-    name: Utente
+  users:
+    name: Utenti
     description: >-
-      Utente dei backup. Con i repository privati il repository del client e'
-      <nome> sotto /share/restic (percorso URL /<nome>/).
-  password:
-    name: Password
-    description: >-
-      Password dell'utente REST (htpasswd, bcrypt). Obbligatoria: se vuota
-      l'app non parte. Massimo 72 byte.
-  repository_password:
-    name: Password del repository
-    description: >-
-      La password del repository restic usata dal client (RESTIC_PASSWORD).
-      Serve solo al job locale di pulizia e controllo; se vuota il job e'
-      disattivato.
+      Elenco degli utenti dei backup. Ogni voce ha un nome utente (il suo
+      repository privato e' /share/restic/<nome>, percorso URL /<nome>/), una
+      password REST (obbligatoria, max 72 byte, senza l'app non parte) e la
+      password del repository restic (RESTIC_PASSWORD) usata solo dal job
+      locale di pulizia e controllo; se vuota il job e' disattivato per quel
+      utente. Serve almeno un utente.
   prune_enabled:
     name: Pulizia pianificata
     description: >-

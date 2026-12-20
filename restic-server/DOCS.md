@@ -35,23 +35,58 @@ network namespace exposes the port **only on the `tailscale0` interface**.
 |--------|-------------|---------|
 | `listen_address` | IPv4 to bind (tailnet IP). Wildcards refused | `100.80.170.59` |
 | `port` | TCP port | `8000` |
-| `username` | REST user; its repository is `/share/restic/<username>` | `nidorino` |
-| `password` | REST password (htpasswd, bcrypt, max 72 bytes). **Required**: the addon refuses to start if empty | — |
-| `repository_password` | restic repository password (the client's `RESTIC_PASSWORD`). Needed only for the local prune/check job; empty disables it with a warning | — |
+| `users` | List of backup users (see below). **At least one is required**: the addon refuses to start with an empty list | `[]` |
 | `prune_enabled` | Enable the scheduled prune/check | `true` |
 | `prune_time` | Daily time `HH:MM` for the prune | `04:30` |
 | `timezone` | IANA timezone for the schedule | `Europe/Rome` |
 
-No secret is stored in the repository: both passwords are set in the addon
-configuration (password-typed fields) and never appear in logs or command lines
-(the REST password goes to `htpasswd` on stdin; restic reads the repository
-password from a root-only file via `RESTIC_PASSWORD_FILE`).
+### `users`
+
+Each entry has:
+
+| Field | Description |
+|-------|-------------|
+| `username` | REST user. Letters, digits, `.`, `_`, `-`, starting with a letter or digit, max 64 chars, unique. Its private repository is `/share/restic/<username>` |
+| `password` | REST password (htpasswd, bcrypt, max 72 bytes). **Required** for every user |
+| `repository_password` | restic repository password (the client's `RESTIC_PASSWORD`). Needed only for the local prune/check job; empty disables it for that user with a warning, other users are unaffected |
+
+Example with two users:
+
+```yaml
+users:
+  - username: nidorino
+    password: "<REST password of nidorino>"
+    repository_password: "<restic password of nidorino's repository>"
+  - username: laptop
+    password: "<REST password of laptop>"
+    repository_password: "<restic password of laptop's repository>"
+```
+
+The default is an empty list on purpose, so no secret lives in the repository.
+Until you configure at least one user the addon stops at startup with a clear
+message in the log. If a user has an empty `password`, or usernames are invalid
+or duplicated, the addon also refuses to start and names the offending user
+(never the password). Passwords never appear in logs or command lines (REST
+passwords go to `htpasswd` on stdin; restic reads each repository password from
+a root-only per-user file via `RESTIC_PASSWORD_FILE`).
+
+### Adding or revoking a user
+
+- **Add**: append an entry to `users`, save and restart the addon. The client
+  then runs `restic init` against `rest:http://<address>:<port>/<username>/`.
+- **Revoke**: remove the entry and restart. The htpasswd file is regenerated at
+  every start, so the user can no longer authenticate. Their repository stays on
+  disk in `/share/restic/<username>` (and is no longer pruned); delete it
+  manually if you no longer need the data.
+- **Rotate a REST password**: change `password` and restart; the client updates
+  `RESTIC_REST_PASSWORD`.
 
 ## Data
 
 Everything is stored under `/share/restic` (`share` map, read-write). With
-`--private-repos`, user `nidorino` can only access `/nidorino/`, which is the
-directory `/share/restic/nidorino`. The htpasswd file is regenerated at every
+`--private-repos`, each user can only access `/<username>/`, which is the
+directory `/share/restic/<username>`, so users cannot read each other's data
+(a request to another user's path gets `401 Unauthorized`). The htpasswd file is regenerated at every
 start in `/data` (not in the share).
 
 Plan disk space: the Pi disk is about 1.8 TB with roughly 795 GB free. restic
@@ -68,8 +103,9 @@ Pi**, writing directly to the filesystem (not through rest-server):
   `restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune`
 - Every Sunday right after the prune: `restic check`
 
-Both run on `/share/restic/<username>`. If the repository does not exist yet
-the job logs a warning and skips. Client backups running during the prune
+Both loop over every user that has a `repository_password`, on
+`/share/restic/<username>`. If a repository does not exist yet the job logs a
+warning and skips it; a failure on one user does not stop the others. Client backups running during the prune
 window can hit a repository lock; schedule client backups away from `prune_time`.
 
 > The prune job's snapshots grouping is restic's default (host + paths). Do not
@@ -91,12 +127,14 @@ restic snapshots
 ```
 
 The repository password (`RESTIC_PASSWORD_FILE`) is different from the REST
-password; set the same repository password in the addon's `repository_password`
+password; set the same repository password in that user's `repository_password`
 so the Pi can prune. Keep a copy of it offline: lost password means lost data.
 
 ## Troubleshooting
 
-- *"The 'password' option is empty"*: set `password` and restart.
+- *"No users configured"*: add at least one entry to `users` and restart.
+- *"User 'x': the 'password' option is empty"*: set that user's `password` and
+  restart.
 - *rest-server exited ... cannot be bound*: the tailnet IP is not present on the
   host yet or `listen_address` is wrong. Check Tailscale.
 - *401 Unauthorized*: wrong REST user or password, or the URL path does not match
