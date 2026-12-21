@@ -22,3 +22,15 @@ configuration:
   timezone:
     name: Fuso orario
     description: Fuso IANA usato per la pianificazione (predefinito Europe/Rome).
+  status_interval_minutes:
+    name: Intervallo aggiornamento stato (minuti)
+    description: >-
+      Ogni quanto lo stato dei backup di ogni utente viene pubblicato in Home
+      Assistant via MQTT (anche all'avvio e dopo ogni pulizia pianificata).
+      Usato solo se e' disponibile un broker MQTT.
+  stale_hours:
+    name: Soglia backup vecchio (ore)
+    description: >-
+      Il sensore problema "Backup vecchio" si accende quando l'ultimo snapshot
+      di un utente e' piu' vecchio di queste ore (predefinito 26, un backup
+      giornaliero piu' un margine).

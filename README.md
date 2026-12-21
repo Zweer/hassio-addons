@@ -58,6 +58,7 @@ Append-only [restic](https://restic.net) REST server ([rest-server](https://gith
 - Standard port mapping (8000, changeable in the Network section): reachable from the tailnet and the home LAN, protected by REST passwords, append-only mode and client-side encryption
 - Multi-user: each entry of `users` gets its own private repository and REST password; htpasswd generated at start, no default secrets, refuses to start without valid users
 - Bundled `restic` runs a daily local `forget --prune` (7 daily / 4 weekly / 6 monthly) and a weekly `check` for every user, directly on `/share/restic`
+- With an MQTT broker (e.g. Mosquitto) it publishes per-user backup entities to Home Assistant via MQTT discovery: backup status, last snapshot, snapshot count, repository size, last prune/check and a "backup stale" problem sensor. Credentials come from the Supervisor, nothing to configure
 - aarch64 + amd64
 
 See [`restic-server/DOCS.md`](restic-server/DOCS.md) for the network model and client setup.

@@ -5,7 +5,8 @@ description: >-
   Append-only restic REST server for encrypted off-site backups (one private
   repository per user), published on a mapped port (default 8000). Also prunes
   the repository locally on a schedule, so the remote client can never delete or
-  rewrite its own backups.
+  rewrite its own backups. When an MQTT broker is available it also publishes
+  the backup status of every user to Home Assistant.
 url: https://github.com/Zweer/hassio-addons
 arch:
   - aarch64
@@ -21,11 +22,15 @@ watchdog: tcp://[HOST]:[PORT:8000]
 map:
   - type: share
     read_only: false
+services:
+  - mqtt:want
 options:
   users: []
   prune_enabled: true
   prune_time: '04:30'
   timezone: Europe/Rome
+  status_interval_minutes: 60
+  stale_hours: 26
 schema:
   users:
     - username: match(^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$)
@@ -34,6 +39,8 @@ schema:
   prune_enabled: bool
   prune_time: match(^([01][0-9]|2[0-3]):[0-5][0-9]$)
   timezone: str
+  status_interval_minutes: int(1,1440)
+  stale_hours: int(1,8760)
 environment: {}
 stage: experimental
 image: ghcr.io/zweer/hassio-addons/{arch}-restic-server

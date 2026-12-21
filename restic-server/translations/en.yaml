@@ -21,3 +21,14 @@ configuration:
   timezone:
     name: Timezone
     description: IANA timezone used for the schedule (default Europe/Rome).
+  status_interval_minutes:
+    name: Status Update Interval (minutes)
+    description: >-
+      How often the backup status of every user is published to Home Assistant
+      over MQTT (also at start and after each scheduled prune). Used only when
+      an MQTT broker is available.
+  stale_hours:
+    name: Stale Backup Threshold (hours)
+    description: >-
+      The "Backup stale" problem sensor turns on when the newest snapshot of a
+      user is older than this many hours (default 26, a daily backup plus slack).

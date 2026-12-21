@@ -8,7 +8,9 @@
 #      rest-server listens on 0.0.0.0:8000 in the container; HA maps the host port.
 #   3. Build the htpasswd file (bcrypt) with every user.
 #   4. Start the scheduler (daily forget+prune, weekly check) in the background.
-#   5. Run rest-server in the foreground (--append-only --private-repos); the
+#   5. If the Supervisor offers an MQTT broker, publish the backup status of every
+#      user to Home Assistant (status.sh); otherwise run exactly as before.
+#   6. Run rest-server in the foreground (--append-only --private-repos); the
 #      HA watchdog (tcp) restarts the addon if the port stops answering.
 #
 # SECRETS: never `set -x`, never put a password on a command line. The REST
@@ -23,6 +25,7 @@ DATA_DIR="${DATA_DIR:-/share/restic}"
 HTPASSWD_FILE="${HTPASSWD_FILE:-/data/htpasswd}"
 REPO_PW_DIR="${REPO_PW_DIR:-/run/restic-repo-passwords}"
 SCHEDULER_POLL="${SCHEDULER_POLL:-30}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- Logging ------------------------------------------------------------------
 _log() {
@@ -41,6 +44,8 @@ LISTEN="0.0.0.0:8000"
 PRUNE_ENABLED="$(opt prune_enabled true)"
 PRUNE_TIME="$(opt prune_time 04:30)"
 TIMEZONE="$(opt timezone Europe/Rome)"
+STATUS_INTERVAL="$(opt status_interval_minutes 60)"
+STALE_HOURS="$(opt stale_hours 26)"
 
 # --- Validation ---------------------------------------------------------------
 if ! [[ "${PRUNE_TIME}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
@@ -48,6 +53,12 @@ if ! [[ "${PRUNE_TIME}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
 fi
 if [ ! -e "/usr/share/zoneinfo/${TIMEZONE}" ]; then
     die "Unknown 'timezone' '${TIMEZONE}'."
+fi
+if ! [[ "${STATUS_INTERVAL}" =~ ^[0-9]+$ ]] || [ "${STATUS_INTERVAL}" -lt 1 ] || [ "${STATUS_INTERVAL}" -gt 1440 ]; then
+    die "Invalid 'status_interval_minutes' '${STATUS_INTERVAL}': expected a number of minutes between 1 and 1440."
+fi
+if ! [[ "${STALE_HOURS}" =~ ^[0-9]+$ ]] || [ "${STALE_HOURS}" -lt 1 ] || [ "${STALE_HOURS}" -gt 8760 ]; then
+    die "Invalid 'stale_hours' '${STALE_HOURS}': expected a number of hours between 1 and 8760."
 fi
 
 # users: list of { username, password, repository_password }. Validate every
@@ -104,26 +115,35 @@ unset PASSWORDS
 info "Auth: htpasswd generated for ${USER_COUNT} user(s): ${USERNAMES[*]}."
 
 # --- Repository password files (root-only, one per user) ----------------------
+# Used by the scheduled prune/check and by the status publisher (READ_USERS).
+READ_USERS=()
 PRUNE_USERS=()
+rm -rf "${REPO_PW_DIR}"
+mkdir -p "${REPO_PW_DIR}"
+chmod 700 "${REPO_PW_DIR}"
 if [ "${PRUNE_ENABLED}" != "true" ]; then
     info "Scheduled prune is disabled (prune_enabled: false)."
-else
-    rm -rf "${REPO_PW_DIR}"
-    mkdir -p "${REPO_PW_DIR}"
-    chmod 700 "${REPO_PW_DIR}"
-    for ((i = 0; i < USER_COUNT; i++)); do
-        u="${USERNAMES[i]}"
-        rpw="$(user_field "${i}" repository_password)"
-        if [ -z "${rpw}" ]; then
-            warn "User '${u}': scheduled prune DISABLED, 'repository_password' is empty. Set it to the restic repository password to enable forget/prune/check for this user."
-            continue
-        fi
-        printf '%s' "${rpw}" > "${REPO_PW_DIR}/${u}"
-        chmod 600 "${REPO_PW_DIR}/${u}"
-        PRUNE_USERS+=("${u}")
-    done
-    unset rpw
 fi
+for ((i = 0; i < USER_COUNT; i++)); do
+    u="${USERNAMES[i]}"
+    rpw="$(user_field "${i}" repository_password)"
+    if [ -z "${rpw}" ]; then
+        if [ "${PRUNE_ENABLED}" = "true" ]; then
+            warn "User '${u}': scheduled prune DISABLED, 'repository_password' is empty. Set it to the restic repository password to enable forget/prune/check for this user."
+        fi
+        continue
+    fi
+    printf '%s' "${rpw}" > "${REPO_PW_DIR}/${u}"
+    chmod 600 "${REPO_PW_DIR}/${u}"
+    READ_USERS+=("${u}")
+    if [ "${PRUNE_ENABLED}" = "true" ]; then
+        PRUNE_USERS+=("${u}")
+    fi
+done
+unset rpw
+
+# shellcheck source=status.sh
+. "${SCRIPT_DIR}/status.sh"
 
 # --- Scheduled maintenance ----------------------------------------------------
 # Runs restic directly on each repository directory (not via rest-server), so
@@ -141,17 +161,23 @@ run_restic() {
 }
 
 maintenance() {
-    local dow="$1" user
+    local dow="$1" user rc
     for user in "${PRUNE_USERS[@]}"; do
         if [ ! -f "${DATA_DIR}/${user}/config" ]; then
             warn "[${user}] Maintenance skipped: no restic repository at '${DATA_DIR}/${user}' yet (run 'restic init' from the client first)."
             continue
         fi
-        run_restic "${user}" "forget+prune" forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune || true
+        rc=0
+        run_restic "${user}" "forget+prune" forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune || rc=$?
+        record_result "${user}" prune "${rc}"
         if [ "${dow}" = "7" ]; then
-            run_restic "${user}" "check" check || true
+            rc=0
+            run_restic "${user}" "check" check || rc=$?
+            record_result "${user}" check "${rc}"
         fi
     done
+    # Refresh the Home Assistant entities with the new sizes and job results.
+    status_publish || true
 }
 
 scheduler() {
@@ -170,7 +196,22 @@ scheduler() {
 }
 
 SCHED_PID=""
+STATUS_PID=""
+# Stops the status loop (and its MQTT connection), then marks the devices offline.
+stop_status() {
+    if [ -n "${STATUS_PID}" ]; then
+        pkill -P "${STATUS_PID}" 2>/dev/null || true
+        kill "${STATUS_PID}" 2>/dev/null || true
+        STATUS_PID=""
+        status_offline
+    fi
+}
 unset RESTIC_PASSWORD
+status_init
+if [ "${STATUS_ENABLED}" = "true" ]; then
+    status_loop &
+    STATUS_PID=$!
+fi
 if [ "${#PRUNE_USERS[@]}" -gt 0 ]; then
     scheduler &
     SCHED_PID=$!
@@ -187,6 +228,7 @@ cleanup() {
         pkill -P "${SCHED_PID}" 2>/dev/null || true
         kill "${SCHED_PID}" 2>/dev/null || true
     fi
+    stop_status
     exit 0
 }
 trap cleanup TERM INT
@@ -210,4 +252,5 @@ if [ -n "${SCHED_PID}" ]; then
     pkill -P "${SCHED_PID}" 2>/dev/null || true
     kill "${SCHED_PID}" 2>/dev/null || true
 fi
+stop_status
 exit "${rc}"
