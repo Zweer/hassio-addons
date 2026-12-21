@@ -8,7 +8,6 @@ updates:
       day: "monday"
     commit-message:
       prefix: "ci"
-      include: "scope"
     labels:
       - "dependencies"
       - "ci"
@@ -21,7 +20,6 @@ updates:
       day: "monday"
     commit-message:
       prefix: "fix(kirocrew)"
-      include: "scope"
     labels:
       - "dependencies"
       - "docker"
@@ -33,7 +31,6 @@ updates:
       day: "monday"
     commit-message:
       prefix: "fix(suwayomi)"
-      include: "scope"
     labels:
       - "dependencies"
       - "docker"
@@ -45,7 +42,6 @@ updates:
       day: "monday"
     commit-message:
       prefix: "fix(romm)"
-      include: "scope"
     labels:
       - "dependencies"
       - "docker"
@@ -57,7 +53,6 @@ updates:
       day: "monday"
     commit-message:
       prefix: "fix(git-sync)"
-      include: "scope"
     labels:
       - "dependencies"
       - "docker"
@@ -69,7 +64,6 @@ updates:
       day: "monday"
     commit-message:
       prefix: "fix(social-archiver)"
-      include: "scope"
     labels:
       - "dependencies"
       - "docker"
@@ -81,7 +75,6 @@ updates:
       day: "monday"
     commit-message:
       prefix: "fix(restic-server)"
-      include: "scope"
     labels:
       - "dependencies"
       - "docker"
@@ -93,8 +86,8 @@ updates:
       interval: "weekly"
       day: "monday"
     commit-message:
-      prefix: "deps(social-archiver)"
-      include: "scope"
+      prefix: "fix(social-archiver)"
+      prefix-development: "chore(social-archiver)"
     labels:
       - "dependencies"
       - "npm"
