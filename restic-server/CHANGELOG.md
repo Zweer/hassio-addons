@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/Zweer/hassio-addons/compare/restic-server-v3.0.0...restic-server-v3.1.0) (2026-12-21)
+
+
+### Features
+
+* **restic-server:** publish per-user backup status to Home Assistant over MQTT discovery ([#110](https://github.com/Zweer/hassio-addons/issues/110)) ([35ad94b](https://github.com/Zweer/hassio-addons/commit/35ad94bdf53ceb9d451694de7b052c99588103d2))
+
 ## [3.0.0](https://github.com/Zweer/hassio-addons/compare/restic-server-v2.0.0...restic-server-v3.0.0) (2026-12-20)
 
 
