@@ -94,6 +94,9 @@ def secret_exports(opts: dict) -> list[str]:
         for name, env in SECRET_OPTIONS.items()
         if opts.get(name)
     ]
+    # Threshold of run.sh's own log lines (log.sh); the gateway gets the same
+    # level through config.json.
+    lines.append(f"LOG_LEVEL={shlex.quote(str(opts.get('log_level', 'info')).lower())}")
     # Non-secret marker for run.sh's sign-in log line: it says WHICH method
     # is configured, never anything derived from the key itself.
     lines.append(f"ADDON_SIGNIN={'api-key' if opts.get('kiro_api_key') else 'none'}")

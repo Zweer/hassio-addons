@@ -72,7 +72,7 @@ class ApplyTest(unittest.TestCase):
 
     def test_secret_exports_are_shell_safe(self):
         lines = apply_options.secret_exports({"kiro_api_key": "a'b; rm -rf x", "slack_owner_id": ""})
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(lines), 3)
         self.assertEqual(shlex.split(lines[0]), ["export", "KIRO_API_KEY=a'b; rm -rf x"])
 
     def test_signin_marker_names_the_method_only(self):
@@ -82,6 +82,12 @@ class ApplyTest(unittest.TestCase):
         self.assertNotIn(FAKE_KEY, lines[-1])
         self.assertEqual(apply_options.secret_exports({})[-1], "ADDON_SIGNIN=none")
         self.assertEqual(apply_options.secret_exports({"kiro_api_key": ""})[-1], "ADDON_SIGNIN=none")
+
+
+    def test_log_level_for_run_sh(self):
+        self.assertIn("LOG_LEVEL=info", apply_options.secret_exports({}))
+        self.assertIn("LOG_LEVEL=debug", apply_options.secret_exports({"log_level": "DEBUG"}))
+        self.assertIn("LOG_LEVEL=warning", apply_options.secret_exports({"log_level": "warning"}))
 
 
 class MainTest(unittest.TestCase):
