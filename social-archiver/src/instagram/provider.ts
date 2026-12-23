@@ -68,6 +68,8 @@ export interface PixnoyProviderOptions {
   /** Pause between feed pages; unset → the client default (2.5-4 s). */
   pageDelayMs?: number;
   maxDownloadBytes?: number;
+  /** Let Byparr render post pages without images, media and fonts (about 15% faster). */
+  blockMedia?: boolean;
   /** Replace the client (tests). */
   client?: Pick<PixnoyClient, 'pages' | 'getPost' | 'downloadMedia'>;
 }
@@ -80,6 +82,7 @@ export class PixnoyProvider implements InstagramSource {
       solver: new ByparrSolver({
         baseUrl: options.byparrUrl,
         ...(options.byparrTimeoutMs !== undefined ? { maxTimeoutMs: options.byparrTimeoutMs } : {}),
+        ...(options.blockMedia ? { blockMedia: true } : {}),
       }),
       ...(options.pageDelayMs !== undefined ? { pageDelayMs: options.pageDelayMs } : {}),
       ...(options.maxDownloadBytes !== undefined

@@ -19,6 +19,8 @@ export interface InstagramConfig {
   concurrency: number;
   /** Pause (ms) a download worker takes after every post. */
   postDelayMs: number;
+  /** Byparr renders post pages without images, media and fonts (`blockMedia`). */
+  blockMedia: boolean;
   /** Pause (ms) between feed pages; unset → the client default (2.5-4 s). */
   pageDelayMs?: number;
   /** Delete (or list) legacy StoryNavigation folders once an account is complete. */
@@ -286,6 +288,7 @@ export function loadConfig(
       accounts,
       concurrency: Math.max(1, parseInt10(env.SA_INSTAGRAM_CONCURRENCY, 2)),
       postDelayMs: Math.max(0, parseInt10(env.SA_INSTAGRAM_POST_DELAY_MS, 2000)),
+      blockMedia: parseBool(env.SA_INSTAGRAM_BLOCK_MEDIA, true),
       migrate: flags.migrate ?? parseMigrate(env.SA_INSTAGRAM_MIGRATE),
     },
     pinterest: {

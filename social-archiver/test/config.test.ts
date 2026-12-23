@@ -5,7 +5,12 @@ describe('loadConfig Instagram (Pixnoy) options', () => {
   it('has conservative defaults', () => {
     const c = loadConfig({}, []);
 
-    expect(c.instagram).toMatchObject({ concurrency: 2, postDelayMs: 2000, migrate: 'off' });
+    expect(c.instagram).toMatchObject({
+      concurrency: 2,
+      postDelayMs: 2000,
+      migrate: 'off',
+      blockMedia: true,
+    });
     expect(c.instagram.pageDelayMs).toBeUndefined();
     expect(c.progressIntervalSeconds).toBe(60);
     expect(c.mqtt).toBeUndefined();
@@ -35,6 +40,12 @@ describe('loadConfig Instagram (Pixnoy) options', () => {
     expect(c.progressIntervalSeconds).toBe(5);
     expect(c.mqtt).toEqual({ url: 'mqtt://broker:1883', username: 'u', password: 'p' });
     expect(loadConfig({ SA_INSTAGRAM_CONCURRENCY: '0' }, []).instagram.concurrency).toBe(1);
+  });
+
+  it('turns blockMedia off only when asked', () => {
+    expect(loadConfig({ SA_INSTAGRAM_BLOCK_MEDIA: 'false' }, []).instagram.blockMedia).toBe(false);
+    expect(loadConfig({ SA_INSTAGRAM_BLOCK_MEDIA: 'true' }, []).instagram.blockMedia).toBe(true);
+    expect(loadConfig({ SA_INSTAGRAM_BLOCK_MEDIA: '' }, []).instagram.blockMedia).toBe(true);
   });
 
   it('rejects an unknown migration mode', () => {

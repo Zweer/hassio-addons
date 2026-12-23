@@ -5,7 +5,9 @@ configuration:
       Instagram source settings (via Pixnoy). "accounts": public usernames; the
       whole history of each one is archived, which takes hours the first time.
       "concurrency": parallel Byparr page loads (default 2, raise with care).
-      "post_delay_ms": pause after each post. "page_delay_ms": pause between
+      "post_delay_ms": pause after each post. "block_media": Byparr renders
+      post pages without images, media and fonts, about 15% faster (default
+      on). "page_delay_ms": pause between
       feed pages (0 = 2.5-4 s). "migrate_legacy": "dry-run" lists, "delete"
       removes, the folders of the old StoryNavigation source once an account's
       archive is complete ("off" does nothing).

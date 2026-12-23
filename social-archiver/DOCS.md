@@ -26,6 +26,7 @@ instagram:
     - natgeo
   concurrency: 2        # parallel Byparr page loads (each 5-17 s)
   post_delay_ms: 2000   # pause after each post, per worker
+  block_media: true     # Byparr skips images/media/fonts, ~15% faster
   page_delay_ms: 0      # feed pages; 0 = 2.5-4 s
   migrate_legacy: "off" # off | dry-run | delete (old StoryNavigation folders)
 pinterest:
@@ -50,8 +51,9 @@ sources: []   # empty = all; or e.g. [instagram]
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `instagram.accounts` | list of str | `[]` | Public Instagram usernames. The whole history of each is archived. |
-| `instagram.concurrency` | int 1-10 | `2` | Parallel Byparr page loads for post pages. Each load takes 5-17 s; raise it with care, the site rate limits. |
+| `instagram.concurrency` | int 1-10 | `2` | Parallel Byparr page loads for post pages. Each load takes 12-17 s and about 1.5 CPU cores on the Byparr machine; 4 is the useful maximum on 6 free cores (about 10 posts/min), more makes it slower. |
 | `instagram.post_delay_ms` | int | `2000` | Pause a worker takes after each post. |
+| `instagram.block_media` | bool | `true` | Byparr renders post pages without images, media and fonts: about 15% faster. The media are still downloaded in full resolution. Turn it off only with an old Byparr that does not support it. |
 | `instagram.page_delay_ms` | int | `0` | Pause between feed pages. `0` keeps the default of 2.5-4 s. |
 | `instagram.migrate_legacy` | `off` / `dry-run` / `delete` | `off` | What to do with the folders of the old StoryNavigation source, per account and only once that account's backlog is complete. See [Migration](#migrating-from-storynavigation). |
 | `progress_interval_seconds` | int 5-3600 | `60` | How often the progress is logged and published to Home Assistant. |

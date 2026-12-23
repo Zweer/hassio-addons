@@ -53,7 +53,7 @@ async function runInstagram(
   if (config.byparrUrl === undefined) throw new Error('SA_BYPARR_URL is required for Instagram');
   igLog.info(
     `start: ${accounts.length} account(s) through Pixnoy, ${config.instagram.concurrency} worker(s), ` +
-      `Byparr ${config.byparrUrl}`,
+      `Byparr ${config.byparrUrl}${config.instagram.blockMedia ? ' (block media)' : ''}`,
   );
 
   const state = new StateStore(join(config.outputDir, '.social-archiver', 'instagram'));
@@ -90,6 +90,7 @@ async function runInstagram(
         ? { pageDelayMs: config.instagram.pageDelayMs }
         : {}),
       ...(config.maxDownloadBytes !== undefined ? { maxDownloadBytes: config.maxDownloadBytes } : {}),
+      blockMedia: config.instagram.blockMedia,
     });
     const msPerPost =
       state.lastMsPerPost ??

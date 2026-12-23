@@ -1,5 +1,5 @@
 import { ChallengeError, type Post, PostNotFoundError, RateLimitError } from '@zweer/pixnoy-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ItemUnavailableError,
   PixnoyProvider,
@@ -131,5 +131,42 @@ describe('PixnoyProvider', () => {
     const item = await p.fetchItem('1');
 
     expect(new TextDecoder().decode(await item.media[0].download())).toBe('https://cdn.test/1.jpg');
+  });
+});
+
+describe('PixnoyProvider with the real client', () => {
+  const page = [
+    '<div class="post w"><div class="username"><h2><a href="/it/profile/nasa/">@nasa</a></h2></div>',
+    '<div class="view"><a class="downbtn" href="https://scontent.cdninstagram.com/v/1.jpg?ig_cache_key=NDA1NzkyMjg0MjMwNTI0NDIwMw%3D%3D.3&amp;dl=1"></a></div>',
+    '<div class="meta"><div class="sum_full">hi</div></div></div>',
+  ].join('');
+
+  async function byparrBody(blockMedia: boolean | undefined): Promise<Record<string, unknown>> {
+    let body: Record<string, unknown> = {};
+    const fake = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return Response.json({
+        status: 'ok',
+        solution: { status: 200, userAgent: 'UA', cookies: [], response: page },
+      });
+    });
+    vi.stubGlobal('fetch', fake);
+    try {
+      const p = new PixnoyProvider({
+        byparrUrl: 'http://byparr.test:8191',
+        ...(blockMedia === undefined ? {} : { blockMedia }),
+      });
+      const item = await p.fetchItem('1');
+      expect(item.media).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    return body;
+  }
+
+  it('asks Byparr to block media when enabled, and not otherwise', async () => {
+    expect(await byparrBody(true)).toMatchObject({ cmd: 'request.get', blockMedia: true });
+    expect(await byparrBody(false)).not.toHaveProperty('blockMedia');
+    expect(await byparrBody(undefined)).not.toHaveProperty('blockMedia');
   });
 });
