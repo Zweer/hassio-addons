@@ -1,26 +1,79 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, type SourceName, applySourceFlags, loadConfig } from '../src/config.js';
 
-describe('loadConfig retry/timeout options', () => {
-  it('uses resilient defaults', () => {
-    const c = loadConfig({});
-    expect(c.instagramTimeoutMs).toBe(60_000);
-    expect(c.instagramRetries).toBe(3);
-    expect(c.retryPasses).toBe(1);
-    expect(c.retryPauseMs).toBe(60_000);
+describe('loadConfig Instagram (Pixnoy) options', () => {
+  it('has conservative defaults', () => {
+    const c = loadConfig({}, []);
+
+    expect(c.instagram).toMatchObject({ concurrency: 2, postDelayMs: 2000, migrate: 'off' });
+    expect(c.instagram.pageDelayMs).toBeUndefined();
+    expect(c.progressIntervalSeconds).toBe(60);
+    expect(c.mqtt).toBeUndefined();
   });
 
-  it('reads overrides and clamps negatives', () => {
-    const c = loadConfig({
-      SA_INSTAGRAM_TIMEOUT_MS: '90000',
-      SA_INSTAGRAM_RETRIES: '5',
-      SA_RETRY_PASSES: '0',
-      SA_RETRY_PAUSE_MS: '-5',
+  it('reads overrides and clamps nonsense', () => {
+    const c = loadConfig(
+      {
+        SA_INSTAGRAM_CONCURRENCY: '4',
+        SA_INSTAGRAM_POST_DELAY_MS: '-5',
+        SA_INSTAGRAM_PAGE_DELAY_MS: '3000',
+        SA_INSTAGRAM_MIGRATE: 'dry-run',
+        SA_PROGRESS_INTERVAL_SECONDS: '1',
+        SA_MQTT_URL: 'mqtt://broker:1883',
+        SA_MQTT_USERNAME: 'u',
+        SA_MQTT_PASSWORD: 'p',
+      },
+      [],
+    );
+
+    expect(c.instagram).toMatchObject({
+      concurrency: 4,
+      postDelayMs: 0,
+      pageDelayMs: 3000,
+      migrate: 'dry-run',
     });
-    expect(c.instagramTimeoutMs).toBe(90_000);
-    expect(c.instagramRetries).toBe(5);
-    expect(c.retryPasses).toBe(0);
-    expect(c.retryPauseMs).toBe(0);
+    expect(c.progressIntervalSeconds).toBe(5);
+    expect(c.mqtt).toEqual({ url: 'mqtt://broker:1883', username: 'u', password: 'p' });
+    expect(loadConfig({ SA_INSTAGRAM_CONCURRENCY: '0' }, []).instagram.concurrency).toBe(1);
+  });
+
+  it('rejects an unknown migration mode', () => {
+    expect(() => loadConfig({ SA_INSTAGRAM_MIGRATE: 'purge' }, [])).toThrow(ConfigError);
+  });
+
+  it('needs Byparr as soon as an Instagram account is configured', () => {
+    expect(() => loadConfig({ SA_INSTAGRAM_ACCOUNTS: '["nasa"]' }, [])).toThrow(/SA_BYPARR_URL/);
+    expect(
+      loadConfig({ SA_INSTAGRAM_ACCOUNTS: '["nasa"]', SA_BYPARR_URL: 'http://byparr:8191' }, [])
+        .byparrUrl,
+    ).toBe('http://byparr:8191');
+    // Pinterest-only runs and empty account lists do not need it for Instagram.
+    expect(() =>
+      loadConfig({ SA_INSTAGRAM_ACCOUNTS: '["nasa"]' }, ['--pinterest']),
+    ).not.toThrow();
+    expect(() => loadConfig({}, [])).not.toThrow();
+  });
+});
+
+describe('migration flags', () => {
+  it('--migrate-legacy deletes, --dry-run only lists, and they beat the env var', () => {
+    expect(loadConfig({}, ['--migrate-legacy']).instagram.migrate).toBe('delete');
+    expect(loadConfig({}, ['--migrate-legacy', '--dry-run']).instagram.migrate).toBe('dry-run');
+    expect(loadConfig({}, ['--dry-run']).instagram.migrate).toBe('dry-run');
+    expect(
+      loadConfig({ SA_INSTAGRAM_MIGRATE: 'delete' }, ['--dry-run']).instagram.migrate,
+    ).toBe('dry-run');
+  });
+
+  it('keeps the source flags working next to them', () => {
+    const c = loadConfig({}, ['--pinterest', '--migrate-legacy']);
+
+    expect(c.sources).toEqual(['pinterest']);
+    expect(c.instagram.migrate).toBe('delete');
+  });
+
+  it('still rejects unknown flags', () => {
+    expect(() => loadConfig({}, ['--wat'])).toThrow(ConfigError);
   });
 });
 

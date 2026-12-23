@@ -2,10 +2,11 @@ name: Social Archiver
 version: 0.1.5
 slug: social-archiver
 description: >-
-  Multi-source media archiver. Archives public Instagram profiles (via the
-  StoryNavigation mirror) and Pinterest search results to /share. Runs one pass
-  per invocation — trigger it once a day from a HA automation. Sends a Discord
-  summary of what was downloaded.
+  Multi-source media archiver. Archives the full history of public Instagram
+  profiles (via the Pixnoy mirror) and Pinterest search results to /share. Runs
+  one pass per invocation (the first Instagram pass can take hours): trigger it
+  once a day from a HA automation. Reports progress to Home Assistant over MQTT
+  and sends a Discord summary of what was downloaded.
 url: https://github.com/Zweer/hassio-addons
 arch:
   - aarch64
@@ -16,9 +17,15 @@ init: false
 map:
   - type: share
     read_only: false
+services:
+  - mqtt:want
 options:
   instagram:
     accounts: []
+    concurrency: 2
+    post_delay_ms: 2000
+    page_delay_ms: 0
+    migrate_legacy: "off"
   pinterest:
     queries: []
     depth: 1
@@ -26,11 +33,16 @@ options:
     max_queries: 20
   request_delay_ms: 1500
   notify_empty: false
+  progress_interval_seconds: 60
   sources: []
 schema:
   instagram:
     accounts:
       - str
+    concurrency: int(1,10)
+    post_delay_ms: int(0,600000)
+    page_delay_ms: int(0,60000)
+    migrate_legacy: list(off|dry-run|delete)
   pinterest:
     queries:
       - str
@@ -44,10 +56,7 @@ schema:
   max_download_mb: int(1,500)?
   byparr_url: url?
   byparr_timeout_ms: int(1000,600000)?
-  instagram_timeout_ms: int(1000,600000)?
-  instagram_retries: int(0,10)?
-  retry_passes: int(0,5)?
-  retry_pause_ms: int(0,3600000)?
+  progress_interval_seconds: int(5,3600)
   sources:
     - list(instagram|pinterest)
 environment: {}

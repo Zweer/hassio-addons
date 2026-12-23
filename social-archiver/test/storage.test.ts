@@ -62,3 +62,40 @@ describe('Storage pin dedup index', () => {
     expect(existsSync(join(dir, 'pinterest', 'party'))).toBe(false);
   });
 });
+
+describe('Storage Instagram id index', () => {
+  const post = (id: string): IngestItem => ({
+    id,
+    type: 'image',
+    createdTime: '2026-12-22T17:55:20.804Z',
+    caption: '',
+    stats: {},
+    url: `https://www.pixnoy.com/it/post/${id}/`,
+    media: [{ kind: 'image', download: async () => new Uint8Array([1]) }],
+    source: 'pixnoy',
+  });
+
+  it('indexes committed post folders by id, whatever their date prefix', async () => {
+    await mkdir(join(dir, 'instagram', 'nasa', '2026-01-01_111'), { recursive: true });
+    await mkdir(join(dir, 'instagram', 'nasa', '2026-01-02_222.partial'), { recursive: true });
+    await mkdir(join(dir, 'instagram', 'nasa', 'not-a-post'), { recursive: true });
+    const storage = new Storage({ outputDir: dir, requestDelayMs: 0 });
+
+    expect([...storage.accountArchivedIds('nasa')]).toEqual(['111']);
+    expect(storage.isAccountItemArchived('nasa', post('111'))).toBe(true);
+    expect(storage.isAccountItemArchived('nasa', post('222'))).toBe(false);
+    expect(storage.listAccountFolders('nobody')).toEqual([]);
+  });
+
+  it('adds a saved post to the index and names its folder from createdTime and the id', async () => {
+    const storage = new Storage({ outputDir: dir, requestDelayMs: 0 });
+    expect(storage.isAccountItemArchived('nasa', post('999'))).toBe(false);
+
+    await storage.saveAccountItem('nasa', post('999'));
+
+    expect(storage.isAccountItemArchived('nasa', post('999'))).toBe(true);
+    expect(existsSync(join(dir, 'instagram', 'nasa', '2026-12-22_999', 'metadata.yaml'))).toBe(true);
+    const yaml = await readFile(join(dir, 'instagram', 'nasa', '2026-12-22_999', 'metadata.yaml'), 'utf8');
+    expect(yaml).toContain('source: "pixnoy"');
+  });
+});

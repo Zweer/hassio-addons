@@ -12,6 +12,22 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_INSTAGRAM_ACCOUNTS
   SA_INSTAGRAM_ACCOUNTS=$(jq -rc '.instagram.accounts // []' "$HASSIO_CONFIG")
 
+  # instagram.* → SA_INSTAGRAM_*
+  export SA_INSTAGRAM_CONCURRENCY
+  SA_INSTAGRAM_CONCURRENCY=$(jq -r '.instagram.concurrency // 2' "$HASSIO_CONFIG")
+
+  export SA_INSTAGRAM_POST_DELAY_MS
+  SA_INSTAGRAM_POST_DELAY_MS=$(jq -r '.instagram.post_delay_ms // 2000' "$HASSIO_CONFIG")
+
+  export SA_INSTAGRAM_PAGE_DELAY_MS
+  SA_INSTAGRAM_PAGE_DELAY_MS=$(jq -r '.instagram.page_delay_ms // empty' "$HASSIO_CONFIG")
+
+  export SA_INSTAGRAM_MIGRATE
+  SA_INSTAGRAM_MIGRATE=$(jq -r '.instagram.migrate_legacy // "off"' "$HASSIO_CONFIG")
+
+  export SA_PROGRESS_INTERVAL_SECONDS
+  SA_PROGRESS_INTERVAL_SECONDS=$(jq -r '.progress_interval_seconds // 60' "$HASSIO_CONFIG")
+
   # pinterest.* → SA_PINTEREST_*
   export SA_PINTEREST_QUERIES
   SA_PINTEREST_QUERIES=$(jq -rc '.pinterest.queries // []' "$HASSIO_CONFIG")
@@ -47,20 +63,8 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_BYPARR_TIMEOUT_MS
   SA_BYPARR_TIMEOUT_MS=$(jq -r '.byparr_timeout_ms // empty' "$HASSIO_CONFIG")
 
-  export SA_INSTAGRAM_TIMEOUT_MS
-  SA_INSTAGRAM_TIMEOUT_MS=$(jq -r '.instagram_timeout_ms // empty' "$HASSIO_CONFIG")
-
-  export SA_INSTAGRAM_RETRIES
-  SA_INSTAGRAM_RETRIES=$(jq -r '.instagram_retries // empty' "$HASSIO_CONFIG")
-
-  export SA_RETRY_PASSES
-  SA_RETRY_PASSES=$(jq -r '.retry_passes // empty' "$HASSIO_CONFIG")
-
   export SA_SOURCES
   SA_SOURCES=$(jq -r '(.sources // []) | join(",")' "$HASSIO_CONFIG")
-
-  export SA_RETRY_PAUSE_MS
-  SA_RETRY_PAUSE_MS=$(jq -r '.retry_pause_ms // empty' "$HASSIO_CONFIG")
 
 elif [ -f "$LOCAL_ENV" ]; then
   echo "[social-archiver] Running locally — reading config from .env"
@@ -89,5 +93,5 @@ else
   exit 1
 fi
 
-echo "[social-archiver] Starting one archive pass…"
+echo "[social-archiver] Starting one archive pass (the first Instagram pass can take hours)…"
 exec $RUNNER "$ENTRY" "$@"

@@ -2,7 +2,7 @@
   "name": "social-archiver-addon",
   "version": "0.1.0",
   "private": true,
-  "description": "Home Assistant addon: archive public social media (Instagram via StoryNavigation, Pinterest search) to /share.",
+  "description": "Home Assistant addon: archive public social media (Instagram via Pixnoy, Pinterest search) to /share.",
   "type": "module",
   "scripts": {
     "build": "tsdown",
@@ -12,7 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@zweer/storynavigation-client": "^1.3.0"
+    "@zweer/pixnoy-client": "^0.1.0",
+    "mqtt": "^5.18.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

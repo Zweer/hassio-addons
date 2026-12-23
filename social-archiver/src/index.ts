@@ -1,8 +1,14 @@
 import { ConfigError, type Config, loadConfig } from './config.js';
 import { DiscordNotifier } from './notify.js';
-import { InstagramProvider } from './providers/instagram.js';
+import { join } from 'node:path';
+import { DEFAULT_BACKLOG_OPTIONS, runBacklog } from './instagram/backlog.js';
+import { HaPublisher, resolveMqtt } from './instagram/ha.js';
+import { migrateAccounts } from './instagram/migrate.js';
+import { ProgressTracker } from './instagram/progress.js';
+import { PixnoyProvider } from './instagram/provider.js';
+import { ProgressReporter } from './instagram/reporter.js';
+import { StateStore } from './instagram/state.js';
 import { PinterestProvider } from './providers/pinterest.js';
-import { runWithRetryPasses } from './retry.js';
 import { Storage } from './storage.js';
 import type { SourceResult } from './types.js';
 
@@ -24,83 +30,85 @@ function providerOptions(config: Config): {
 
 // ─── Instagram ───────────────────────────────────────────────────────────────
 
-async function archiveAccount(
-  provider: InstagramProvider,
-  storage: Storage,
-  userName: string,
-): Promise<SourceResult> {
-  const bootstrap = storage.isBootstrap(userName);
-  const result: SourceResult = {
-    source: provider.name,
-    target: userName,
-    bootstrap,
-    newItems: 0,
-    newMediaFiles: 0,
-    previews: [],
-    failedItems: 0,
-  };
-
-  let collection;
-  try {
-    collection = await provider.fetch(userName);
-  } catch (err) {
-    result.error = err instanceof Error ? err.message : String(err);
-    console.error(`[instagram:${userName}] fetch failed: ${result.error}`);
-    return result;
-  }
-
-  console.log(
-    `[instagram:${userName}] ${bootstrap ? 'bootstrap' : 'daily'} — ${collection.items.length} post(s)`,
-  );
-
-  for (const item of collection.items) {
-    if (storage.isAccountItemArchived(userName, item)) continue;
-    try {
-      const saved = await storage.saveAccountItem(userName, item);
-      result.newItems++;
-      result.newMediaFiles += saved.mediaCount;
-      if (saved.preview) result.previews.push(saved.preview);
-      console.log(`[instagram:${userName}] saved ${item.id} (${saved.mediaCount} files)`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[instagram:${userName}] failed to save ${item.id}: ${msg}`);
-      result.failedItems = (result.failedItems ?? 0) + 1;
-      // keep going; the post has no folder, so the retry pass (or next run) redoes it
-    }
-  }
-
-  return result;
-}
+const log = (message: string): void => console.log(message);
 
 async function runInstagram(
   config: Config,
   storage: Storage,
   results: SourceResult[],
+  signal: AbortSignal,
 ): Promise<void> {
   const accounts = config.instagram.accounts;
   if (accounts.length === 0) {
     console.log('[instagram] no accounts configured — skipping.');
     return;
   }
-  console.log(`[instagram] archiving ${accounts.length} account(s)`);
-  const provider = new InstagramProvider({
-    ...providerOptions(config),
-    timeoutMs: config.instagramTimeoutMs,
-    maxRetries: config.instagramRetries,
-  });
-  results.push(
-    ...(await runWithRetryPasses(
-      accounts,
-      (userName) => archiveAccount(provider, storage, userName),
-      {
-        passes: config.retryPasses,
-        pauseMs: config.retryPauseMs,
-        delayMs: config.requestDelayMs,
-        sleep,
-        log: (msg) => console.log(`[instagram] ${msg}`),
-      },
-    )),
+  if (config.byparrUrl === undefined) throw new Error('SA_BYPARR_URL is required for Instagram');
+  console.log(`[instagram] archiving ${accounts.length} account(s) through Pixnoy`);
+
+  const state = new StateStore(join(config.outputDir, '.social-archiver', 'instagram'));
+  await state.load();
+  const progress = new ProgressTracker({ now: Date.now });
+
+  let publisher: HaPublisher | undefined;
+  const mqtt = await resolveMqtt(config.mqtt);
+  if (mqtt.credentials) {
+    try {
+      publisher = await HaPublisher.connect(mqtt.credentials, accounts, state.haAccounts, log);
+      state.haAccounts = accounts;
+      await state.save();
+    } catch (err) {
+      log(`[ha] could not connect to MQTT, continuing without sensors: ${(err as Error).message}`);
+    }
+  } else {
+    log(`[ha] no Home Assistant sensors: ${mqtt.reason}`);
+  }
+  const reporter = new ProgressReporter(
+    progress,
+    log,
+    config.progressIntervalSeconds * 1000,
+    publisher,
   );
+  reporter.start();
+
+  try {
+    const provider = new PixnoyProvider({
+      byparrUrl: config.byparrUrl,
+      ...(config.byparrTimeoutMs !== undefined ? { byparrTimeoutMs: config.byparrTimeoutMs } : {}),
+      ...(config.instagram.pageDelayMs !== undefined
+        ? { pageDelayMs: config.instagram.pageDelayMs }
+        : {}),
+      ...(config.maxDownloadBytes !== undefined ? { maxDownloadBytes: config.maxDownloadBytes } : {}),
+    });
+    const runResults = await runBacklog(accounts, {
+      source: provider,
+      storage,
+      state,
+      progress,
+      options: {
+        ...DEFAULT_BACKLOG_OPTIONS,
+        concurrency: config.instagram.concurrency,
+        postDelayMs: config.instagram.postDelayMs,
+      },
+      sleep,
+      now: Date.now,
+      log,
+      signal,
+    });
+    results.push(...runResults);
+
+    if (config.instagram.migrate !== 'off') {
+      progress.setPhase('migrating');
+      await migrateAccounts(accounts, { storage, state, mode: config.instagram.migrate, log });
+    }
+    progress.setPhase(signal.aborted ? 'idle' : runResults.some((r) => r.error) ? 'error' : 'done');
+  } catch (err) {
+    progress.setPhase('error');
+    throw err;
+  } finally {
+    await reporter.stop();
+    await publisher?.close();
+  }
 }
 
 // ─── Pinterest ─────────────────────────────────────────────────────────────
@@ -257,7 +265,14 @@ async function main(): Promise<void> {
   });
 
   const results: SourceResult[] = [];
-  if (useInstagram) await runInstagram(config, storage, results);
+  const controller = new AbortController();
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(sig, () => {
+      console.log(`[social-archiver] ${sig} received — stopping after the posts in flight…`);
+      controller.abort();
+    });
+  }
+  if (useInstagram) await runInstagram(config, storage, results, controller.signal);
   if (usePinterest) await runPinterest(config, storage, results);
 
   const totalNew = results.reduce((s, r) => s + r.newItems, 0);
