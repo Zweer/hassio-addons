@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/Zweer/hassio-addons/compare/kirocrew-v0.3.0...kirocrew-v0.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **kirocrew:** shared log format for the startup lines ([674822a](https://github.com/Zweer/hassio-addons/commit/674822a33deb050242aae01df22dfc4b6cf75af0))
+
 ## [0.3.0](https://github.com/Zweer/hassio-addons/compare/kirocrew-v0.2.14...kirocrew-v0.3.0) (2026-11-16)
 
 
