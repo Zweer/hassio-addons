@@ -1,6 +1,9 @@
 import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { getLogger } from './log.js';
 import type { SourceResult } from './types.js';
+
+const log = getLogger('discord');
 
 const MAX_MESSAGE = 1900; // stay under Discord's 2000-char limit
 // Discord accepts at most 10 attachments per message. Attach a few sample
@@ -14,6 +17,46 @@ function sourceLabel(source: string): string {
   if (source === 'instagram') return 'Instagram';
   if (source === 'pinterest') return 'Pinterest';
   return source;
+}
+
+/** Extra facts about the Instagram run for the final summary. */
+export interface RunNotes {
+  /** Why the download stopped early (safety switch, Byparr). */
+  stopReason?: string;
+  /** Stopped by SIGTERM. */
+  stopped?: boolean;
+  /** Posts left for a later run. */
+  left?: number;
+}
+
+function runNoteLines(run: RunNotes): string[] {
+  const lines: string[] = [];
+  if (run.stopped) lines.push('⏹ Instagram: giro interrotto (SIGTERM), riprende al prossimo avvio.');
+  if (run.stopReason) lines.push(`⛔ Instagram: download fermato in anticipo: ${run.stopReason}`);
+  if ((run.left ?? 0) > 0) lines.push(`⏳ Instagram: ${run.left} post da scaricare al prossimo giro.`);
+  return lines;
+}
+
+/** What the Instagram discovery found, for the end-of-discovery message. */
+export interface DiscoveryNotice {
+  toDownload: number;
+  alreadyArchived: number;
+  accounts: number;
+  failedAccounts: Array<{ username: string; error: string }>;
+  /** Estimated time to download everything; `undefined` when unknown. */
+  etaMs?: number;
+  /** Expected finish, already formatted as local time. */
+  etaAt?: string;
+}
+
+/** `3h 12m`, `45m`, `20s`. */
+function duration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m`;
+  return `${s}s`;
 }
 
 export class DiscordNotifier {
@@ -33,7 +76,7 @@ export class DiscordNotifier {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: text }),
       });
-      if (!res.ok) console.warn(`[notify] summary post failed: HTTP ${res.status}`);
+      if (!res.ok) log.warn(`summary post failed: HTTP ${res.status}`);
       return;
     }
 
@@ -60,12 +103,12 @@ export class DiscordNotifier {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: text }),
       });
-      if (!res.ok) console.warn(`[notify] summary post failed: HTTP ${res.status}`);
+      if (!res.ok) log.warn(`summary post failed: HTTP ${res.status}`);
       return;
     }
 
     const res = await fetch(this.webhookUrl, { method: 'POST', body: form });
-    if (!res.ok) console.warn(`[notify] summary post failed: HTTP ${res.status}`);
+    if (!res.ok) log.warn(`summary post failed: HTTP ${res.status}`);
   }
 
   /**
@@ -125,20 +168,52 @@ export class DiscordNotifier {
   }
 
   /**
+   * Instagram discovery is over: say how much there is to download and how
+   * long it should take. Silent when there is nothing to download and no
+   * account failed (the usual daily run), unless `notifyEmpty`.
+   */
+  async sendDiscovery(notice: DiscoveryNotice, notifyEmpty: boolean): Promise<void> {
+    if (notice.toDownload === 0 && notice.failedAccounts.length === 0 && !notifyEmpty) return;
+    const lines = [
+      `🔎 Instagram: scoperta finita su ${notice.accounts} account. ` +
+        `${notice.toDownload} post da scaricare (${notice.alreadyArchived} già in archivio).`,
+    ];
+    if (notice.toDownload > 0 && notice.etaMs !== undefined) {
+      lines.push(`⏱ Tempo stimato: ~${duration(notice.etaMs)}${notice.etaAt ? ` (fine verso ${notice.etaAt})` : ''}.`);
+    }
+    if (notice.failedAccounts.length > 0) {
+      lines.push('⚠ Account saltati in questo giro:');
+      for (const f of notice.failedAccounts) lines.push(`• ${f.username} (${f.error})`);
+    }
+    await this.postSummary(this.capSummary(lines, []), []);
+  }
+
+  /**
    * Send the run summary across all sources.
    * - Nothing new and no errors → silent (unless `notifyEmpty`).
    * - Otherwise → ONE summary message grouped by source, with a few sample
    *   preview images attached to that same message (no threads).
    */
-  async sendSummary(results: SourceResult[], notifyEmpty: boolean): Promise<void> {
+  async sendSummary(
+    results: SourceResult[],
+    notifyEmpty: boolean,
+    run: RunNotes = {},
+  ): Promise<boolean> {
     const withNew = results.filter((r) => r.newItems > 0);
     const errored = results.filter((r) => r.error);
     const partial = results.filter((r) => !r.error && (r.failedItems ?? 0) > 0);
     const recovered = results.filter((r) => r.recovered);
     const totalNew = withNew.reduce((sum, r) => sum + r.newItems, 0);
 
-    if (totalNew === 0 && errored.length === 0 && partial.length === 0 && !notifyEmpty) {
-      return; // silent
+    const notes = runNoteLines(run);
+    if (
+      totalNew === 0 &&
+      errored.length === 0 &&
+      partial.length === 0 &&
+      notes.length === 0 &&
+      !notifyEmpty
+    ) {
+      return false; // silent
     }
 
     // ─── Summary message, grouped by source ───
@@ -178,6 +253,7 @@ export class DiscordNotifier {
         if ((r.failedItems ?? 0) > 0) tail.push(`• ${failedLine(r)}`);
       }
     }
+    tail.push(...notes);
     if (recovered.length > 0) {
       tail.push('🔁 Recuperati al nuovo tentativo:');
       for (const r of recovered) tail.push(`• ${sourceLabel(r.source)}/${r.target}`);
@@ -186,5 +262,6 @@ export class DiscordNotifier {
     // A few sample previews attached to the summary message itself.
     const previews = this.pickPreviews(withNew);
     await this.postSummary(this.capSummary(lines, tail), previews);
+    return true;
   }
 }

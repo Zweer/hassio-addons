@@ -12,7 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@zweer/pixnoy-client": "^1.0.0",
+    "@zweer/pixnoy-client": "^1.0.2",
     "mqtt": "^5.18.1"
   },
   "devDependencies": {

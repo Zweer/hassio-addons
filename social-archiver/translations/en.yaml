@@ -53,6 +53,11 @@ configuration:
     description: >-
       How often the progress (percentage, done/total, ETA) is logged and
       published to Home Assistant over MQTT. Default 60.
+  log_level:
+    name: Log Level
+    description: >-
+      Minimum level written to the addon log: debug (every feed page and post),
+      info (phases and progress, default), warning or error.
   sources:
     name: Sources
     description: >-

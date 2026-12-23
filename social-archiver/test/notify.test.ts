@@ -229,3 +229,62 @@ describe('DiscordNotifier.sendSummary failures', () => {
     expect(text).toContain('• Instagram/x: 3 post non salvati');
   });
 });
+
+describe('DiscordNotifier.sendDiscovery', () => {
+  it('sends the posts to download, the estimate and the skipped accounts', async () => {
+    const { contents } = stubFetch();
+
+    await new DiscordNotifier(WEBHOOK).sendDiscovery(
+      {
+        toDownload: 8309,
+        alreadyArchived: 12,
+        accounts: 3,
+        failedAccounts: [{ username: 'gone', error: 'Profile unavailable (403)' }],
+        etaMs: (19 * 60 + 40) * 60_000,
+        etaAt: '2026-12-24 10:26',
+      },
+      false,
+    );
+
+    const [msg] = contents();
+    expect(msg).toContain('scoperta finita su 3 account. 8309 post da scaricare (12 già in archivio)');
+    expect(msg).toContain('~19h 40m (fine verso 2026-12-24 10:26)');
+    expect(msg).toContain('• gone (Profile unavailable (403))');
+  });
+
+  it('stays silent on a quiet daily run unless notify_empty', async () => {
+    const { contents } = stubFetch();
+    const quiet = { toDownload: 0, alreadyArchived: 50, accounts: 1, failedAccounts: [] };
+
+    await new DiscordNotifier(WEBHOOK).sendDiscovery(quiet, false);
+    expect(contents()).toEqual([]);
+
+    await new DiscordNotifier(WEBHOOK).sendDiscovery(quiet, true);
+    expect(contents()).toHaveLength(1);
+    expect(contents()[0]).not.toContain('Tempo stimato');
+  });
+});
+
+describe('DiscordNotifier.sendSummary run notes', () => {
+  it('reports an early stop, a SIGTERM and the posts left, even with nothing new', async () => {
+    const { contents } = stubFetch();
+
+    const sent = await new DiscordNotifier(WEBHOOK).sendSummary([], false, {
+      stopReason: 'Byparr is not reachable',
+      stopped: true,
+      left: 120,
+    });
+
+    expect(sent).toBe(true);
+    const [msg] = contents();
+    expect(msg).toContain('download fermato in anticipo: Byparr is not reachable');
+    expect(msg).toContain('giro interrotto (SIGTERM)');
+    expect(msg).toContain('120 post da scaricare al prossimo giro');
+  });
+
+  it('returns false when it stays silent', async () => {
+    stubFetch();
+
+    expect(await new DiscordNotifier(WEBHOOK).sendSummary([], false)).toBe(false);
+  });
+});

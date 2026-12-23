@@ -43,6 +43,7 @@ max_download_mb: 50
 byparr_url: "http://byparr:8191"
 byparr_timeout_ms: 45000
 progress_interval_seconds: 60
+log_level: info      # debug | info | warning | error
 sources: []   # empty = all; or e.g. [instagram]
 ```
 
@@ -54,6 +55,7 @@ sources: []   # empty = all; or e.g. [instagram]
 | `instagram.page_delay_ms` | int | `0` | Pause between feed pages. `0` keeps the default of 2.5-4 s. |
 | `instagram.migrate_legacy` | `off` / `dry-run` / `delete` | `off` | What to do with the folders of the old StoryNavigation source, per account and only once that account's backlog is complete. See [Migration](#migrating-from-storynavigation). |
 | `progress_interval_seconds` | int 5-3600 | `60` | How often the progress is logged and published to Home Assistant. |
+| `log_level` | `debug` / `info` / `warning` / `error` | `info` | Minimum level written to the log. `debug` adds every feed page and every saved post. |
 | `pinterest.queries` | list of str | `[]` | Seed Pinterest search queries. |
 | `pinterest.depth` | int ≥ 1 | `1` | Levels to include (1-based). `0` fails fast. |
 | `pinterest.max_images` | int | `50` | Pins archived per query. |
@@ -114,15 +116,22 @@ A device **Social Archiver** appears with these entities:
 
 | Entity | State |
 |--------|-------|
-| `sensor.social_archiver_instagram_status` | `idle`, `discovering`, `downloading`, `migrating`, `done` or `error` |
+| `sensor.social_archiver_instagram_status` | `idle`, `discovering`, `downloading`, `migrating`, `done`, `error` or `stopped` (see below); attribute `reason` when the run stopped early |
 | `sensor.social_archiver_instagram_progress` | global percentage (0-100) |
 | `sensor.social_archiver_instagram_eta` | expected finish time (timestamp), unknown until the pace is known |
 | `sensor.social_archiver_instagram_time_remaining` | minutes left at the current pace |
 | `sensor.social_archiver_instagram_posts_done` | posts downloaded in this pass |
 | `sensor.social_archiver_instagram_posts_total` | posts to download in this pass, all accounts |
 | `sensor.social_archiver_instagram_posts_failed` | posts given up in this pass |
+| `sensor.social_archiver_instagram_accounts_failed` | accounts skipped in this pass; attribute `failed_accounts` (list) |
 | `sensor.social_archiver_instagram_current_account` | account being processed (`none` when idle) |
-| `sensor.social_archiver_instagram_<account>_progress` | percentage of one account; attributes `done`, `total`, `failed`, `already_archived`, `discovered`, `discovery_done` |
+| `sensor.social_archiver_instagram_<account>_progress` | percentage of one account; attributes `done`, `total`, `failed`, `already_archived`, `discovered`, `discovery_done`, `error` (why the account was skipped, else null) |
+
+Status values: `discovering`, `downloading` and `migrating` mean a run is going
+on. `done` is a clean end; `error` an end with a skipped account or an early
+stop (`reason`: the safety switch or Byparr down); `stopped` an end by SIGTERM;
+`idle` only the first moments of a run. To avoid starting a second run, test
+`status not in [discovering, downloading, migrating]`.
 
 The percentage is `done / total`, where `total` is every post discovered for the
 accounts minus the ones already archived. The ETA is the moving average of the
@@ -160,7 +169,15 @@ Pixnoy folders (`source: "pixnoy"`), folders without readable metadata and
 ## Troubleshooting
 
 - *"SA_BYPARR_URL is required for Instagram"*: set `byparr_url`.
-- *Log keeps saying "rate limited, all workers pause"*: Pixnoy is throttling.
+- *"download stopped for this run: Pixnoy refused 20 requests in a row"* (or
+  "… min of pauses"): the safety switch. Pixnoy is throttling; the next pass
+  continues. If it repeats, lower `instagram.concurrency` and raise the delays.
+- *"download stopped for this run: Byparr is not reachable"*: start Byparr or
+  fix `byparr_url`.
+- *"discovery failed, skipped this run: Profile unavailable … 21408"*: Pixnoy
+  cannot serve that profile (unknown, private or unavailable there). The other
+  accounts are not affected; it is retried once per pass.
+- *Log keeps saying "rate limited by Pixnoy, all workers pause"*: Pixnoy is throttling.
   Lower `instagram.concurrency` to 1 and raise `instagram.post_delay_ms` and
   `instagram.page_delay_ms`.
 - *"no Home Assistant sensors: …"*: no MQTT broker is available; the run is

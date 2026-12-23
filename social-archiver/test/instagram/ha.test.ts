@@ -9,6 +9,8 @@ import {
   slug,
 } from '../../src/instagram/ha.js';
 import { ProgressTracker } from '../../src/instagram/progress.js';
+import { silentLogger } from '../../src/log.js';
+import { memoryLogger } from '../logging.js';
 
 function snapshot() {
   const t = new ProgressTracker({ now: () => 1_000_000 });
@@ -32,6 +34,7 @@ describe('buildDiscovery', () => {
       'instagram_done',
       'instagram_total',
       'instagram_failed',
+      'instagram_accounts_failed',
       'instagram_current_account',
       'instagram_account_nasa',
       'instagram_account_my_account',
@@ -97,6 +100,9 @@ describe('state messages', () => {
       total: 100,
       failed: 0,
       current_account: 'nasa',
+      accounts_failed: 0,
+      failed_accounts: [],
+      reason: null,
     });
   });
 
@@ -116,6 +122,7 @@ describe('state messages', () => {
       already_archived: 4,
       discovered: 0,
       discovery_done: false,
+      error: null,
     });
   });
 });
@@ -183,7 +190,7 @@ describe('HaPublisher', () => {
       { url: 'mqtt://b:1883', username: 'u', password: 'secret' },
       ['nasa'],
       ['old'],
-      () => {},
+      silentLogger,
       connect,
     );
 
@@ -195,7 +202,7 @@ describe('HaPublisher', () => {
       }),
     );
     expect(published.at(-1)).toMatchObject({ topic: 'social-archiver/availability', payload: 'online' });
-    expect(published.filter((p) => p.topic.startsWith('homeassistant/'))).toHaveLength(10);
+    expect(published.filter((p) => p.topic.startsWith('homeassistant/'))).toHaveLength(11);
     expect(published.find((p) => p.topic.endsWith('instagram_account_old/config'))?.payload).toBe('');
     expect(published.every((p) => !p.payload.includes('secret'))).toBe(true);
     expect(published.every((p) => (p.options as { retain: boolean }).retain)).toBe(true);
@@ -203,7 +210,7 @@ describe('HaPublisher', () => {
 
   it('publishes the global and per-account state, and keeps the sensors after a clean close', async () => {
     const { client, published } = fakeClient();
-    const publisher = await HaPublisher.connect({ url: 'mqtt://b' }, ['nasa'], [], () => {}, async () => client);
+    const publisher = await HaPublisher.connect({ url: 'mqtt://b' }, ['nasa'], [], silentLogger, async () => client);
     published.length = 0;
 
     await publisher.publish(snapshot());
@@ -219,12 +226,12 @@ describe('HaPublisher', () => {
   });
 
   it('logs and survives a failing publish', async () => {
-    const logs: string[] = [];
+    const { log, lines: logs } = memoryLogger();
     const client = {
       publishAsync: vi.fn(async () => Promise.reject(new Error('broker gone'))),
       endAsync: vi.fn(),
     } as unknown as MqttClient;
-    const publisher = await HaPublisher.connect({ url: 'mqtt://b' }, [], [], (m) => logs.push(m), async () => client);
+    const publisher = await HaPublisher.connect({ url: 'mqtt://b' }, [], [], log, async () => client);
 
     await expect(publisher.publish(snapshot())).resolves.toBeUndefined();
 

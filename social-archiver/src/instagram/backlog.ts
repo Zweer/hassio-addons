@@ -6,19 +6,30 @@
  * pause between pages), saving the cursor and the discovered ids as it goes.
  * An account whose full discovery already finished only re-reads the top of
  * the feed, until a few pages in a row hold nothing new: that is the daily
- * monitoring.
+ * monitoring. An account that fails (unknown or private profile, site errors)
+ * is marked in the state and skipped for this run.
  *
  * Phase 2, download: a single queue of the posts not on disk yet, drained by a
  * few workers. Each worker loads the post page (one Byparr browser load) and
  * saves the media at once, because the signed media URLs expire in about four
  * days. What is on disk is the record of what is done, so a restart simply
  * rebuilds the queue.
+ *
+ * Safety switch: when the site keeps refusing (20 rate limits in a row with no
+ * success, or 30 minutes of cumulated pauses) or Byparr cannot be reached, the
+ * download stops for this run instead of waiting for hours.
  */
 
+import { type Logger, formatTimestamp } from '../log.js';
 import type { Storage } from '../storage.js';
 import type { SourceResult } from '../types.js';
 import type { ProgressTracker } from './progress.js';
-import { type InstagramSource, ItemUnavailableError, SourceBusyError } from './provider.js';
+import {
+  type InstagramSource,
+  ItemUnavailableError,
+  SolverUnavailableError,
+  SourceBusyError,
+} from './provider.js';
 import type { PostRef, StateStore } from './state.js';
 
 export interface BacklogOptions {
@@ -35,6 +46,12 @@ export interface BacklogOptions {
   maxCooldownMs: number;
   /** Rate-limit hits one post may absorb before it counts as a failed attempt. */
   maxBusyRetries: number;
+  /** Safety switch: rate limits in a row, with no success in between, that stop the run. */
+  maxBusyStreak: number;
+  /** Safety switch: cumulated rate-limit pauses (ms) that stop the run. */
+  maxPausedMs: number;
+  /** Log a discovery line every this many feed pages. */
+  discoveryLogEveryPages: number;
 }
 
 export const DEFAULT_BACKLOG_OPTIONS: BacklogOptions = {
@@ -45,7 +62,20 @@ export const DEFAULT_BACKLOG_OPTIONS: BacklogOptions = {
   cooldownMs: 30_000,
   maxCooldownMs: 600_000,
   maxBusyRetries: 10,
+  maxBusyStreak: 20,
+  maxPausedMs: 30 * 60_000,
+  discoveryLogEveryPages: 25,
 };
+
+/** What the discovery found, for the end-of-discovery notification. */
+export interface DiscoverySummary {
+  /** Posts to download in this run, all accounts. */
+  toDownload: number;
+  /** Posts already on disk. */
+  alreadyArchived: number;
+  /** Accounts that failed and are skipped this run, with the reason. */
+  failedAccounts: Array<{ username: string; error: string }>;
+}
 
 export interface BacklogDeps {
   source: InstagramSource;
@@ -55,8 +85,11 @@ export interface BacklogDeps {
   options: BacklogOptions;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
-  log: (message: string) => void;
+  /** The `[instagram]` logger; accounts log through `log.child(<account>)`. */
+  log: Logger;
   signal?: AbortSignal;
+  /** Called once, between discovery and download. */
+  onDiscoveryDone?: (summary: DiscoverySummary) => Promise<void>;
 }
 
 /** Per-account outcome of a run, for the Discord summary. */
@@ -65,6 +98,19 @@ export interface AccountRunResult extends SourceResult {
   mode: 'full' | 'incremental';
   /** Every known post is on disk (or gone from the site): ready to migrate. */
   backlogComplete: boolean;
+}
+
+/** The whole run. */
+export interface BacklogOutcome {
+  accounts: AccountRunResult[];
+  /** Accounts that failed and were skipped. */
+  failedAccounts: string[];
+  /** Why the download stopped early (safety switch, Byparr), if it did. */
+  stopReason?: string;
+  /** Stopped by SIGTERM/abort. */
+  aborted: boolean;
+  /** Posts left for a later run (stopped early or given up). */
+  left: number;
 }
 
 interface Task {
@@ -77,40 +123,70 @@ interface Task {
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** Walk an account's feed and queue what is new. Returns the discovery mode. */
-async function discoverAccount(username: string, deps: BacklogDeps): Promise<'full' | 'incremental'> {
-  const { source, state, progress, options, log, signal } = deps;
+async function discoverAccount(
+  username: string,
+  deps: BacklogDeps,
+): Promise<'full' | 'incremental'> {
+  const { source, state, progress, options, signal } = deps;
+  const log = deps.log.child(username);
   const account = state.account(username);
   const mode = account.discovery === 'complete' ? 'incremental' : 'full';
   const known = new Set((await state.readQueue(username)).map((r) => r.id));
+  const before = known.size;
 
   progress.setCurrentAccount(username);
   progress.startDiscovery(username, account.knownTotal);
   progress.discoveryProgress(username, known.size);
   if (mode === 'full') account.discovery = 'running';
 
-  let quiet = 0;
   const cursor = mode === 'full' ? (account.cursor ?? undefined) : undefined;
+  if (mode === 'incremental') {
+    log.info(`discovery: start, newest pages only (backlog known: ${known.size} posts)`);
+  } else if (cursor) {
+    log.info(`discovery: start, resuming the full feed (${known.size} posts found so far)`);
+  } else {
+    const last = account.knownTotal ? `, ~${account.knownTotal} at the last discovery` : '';
+    log.info(`discovery: start, full feed from the first page${last}`);
+  }
+
+  let quiet = 0;
+  let pages = 0;
+  let reason = 'stopped';
   for await (const page of source.feed(username, cursor)) {
     if (signal?.aborted) break;
+    pages += 1;
     const fresh = page.items.filter((i) => !known.has(i.id));
     for (const ref of fresh) known.add(ref.id);
     await state.appendQueue(username, fresh);
     quiet = fresh.length === 0 ? quiet + 1 : 0;
     account.discovered = known.size;
     progress.discoveryProgress(username, known.size);
+    log.debug(`discovery: page ${pages}, ${page.items.length} posts, ${fresh.length} new`);
+    if (mode === 'full' && pages % options.discoveryLogEveryPages === 0) {
+      log.info(`discovery: page ${pages}, ${known.size} posts so far`);
+    }
 
     if (mode === 'full') {
       account.cursor = page.next;
       if (!page.next) {
         account.discovery = 'complete';
         account.knownTotal = known.size;
-        log(`[instagram:${username}] discovery complete: ${known.size} posts`);
       }
     }
     await state.save();
-    if (!page.next || (mode === 'incremental' && quiet >= options.incrementalStopPages)) break;
+    if (!page.next) {
+      reason = 'end of the feed';
+      break;
+    }
+    if (mode === 'incremental' && quiet >= options.incrementalStopPages) {
+      reason = `no new posts in ${quiet} pages`;
+      break;
+    }
   }
   progress.endDiscovery(username, known.size);
+  log.info(
+    `discovery: done (${reason}), ${known.size} posts known, ${known.size - before} new in ${pages} page(s)`,
+  );
   return mode;
 }
 
@@ -124,12 +200,9 @@ async function pendingFor(username: string, deps: BacklogDeps): Promise<PostRef[
 
 /**
  * Run discovery for every account, then drain the shared download queue.
- * Never throws for a single bad account or post: those end up in the results.
+ * Never throws for a single bad account or post: those end up in the outcome.
  */
-export async function runBacklog(
-  accounts: string[],
-  deps: BacklogDeps,
-): Promise<AccountRunResult[]> {
+export async function runBacklog(accounts: string[], deps: BacklogDeps): Promise<BacklogOutcome> {
   const { storage, state, progress, options, sleep, now, log, signal } = deps;
 
   const results = new Map<string, AccountRunResult>();
@@ -147,42 +220,78 @@ export async function runBacklog(
     });
   }
   const result = (u: string): AccountRunResult => results.get(u) as AccountRunResult;
+  const failed = new Map<string, string>();
 
   // ── Phase 1: discovery ────────────────────────────────────────────────
   progress.setPhase('discovering');
+  log.info(`── discovery: ${accounts.length} account(s) ──`);
   for (const username of accounts) {
     if (signal?.aborted) break;
     try {
       result(username).mode = await discoverAccount(username, deps);
+      state.clearFailure(username);
     } catch (err) {
-      result(username).error = message(err);
-      log(`[instagram:${username}] discovery failed: ${message(err)}`);
+      const error = message(err);
+      result(username).error = error;
+      failed.set(username, error);
+      state.markFailed(username, error);
+      progress.failAccount(username, error);
+      progress.endDiscovery(username, state.account(username).discovered);
+      const since = state.account(username).since;
+      const when = since ? ` (failing since ${formatTimestamp(new Date(since))})` : '';
+      log.child(username).error(`discovery failed, skipped this run: ${error}${when}`);
     }
     await state.save();
   }
 
   // ── Phase 2: one queue, a few workers ──────────────────────────────────
-  progress.setPhase('downloading');
   const tasks: Task[] = [];
+  let alreadyArchived = 0;
   for (const username of accounts) {
-    const pending = await pendingFor(username, deps);
+    const pending = failed.has(username) ? [] : await pendingFor(username, deps);
     const queued = (await state.readQueue(username)).length;
     progress.plan(username, pending.length, queued - pending.length);
+    alreadyArchived += queued - pending.length;
     for (const ref of pending) tasks.push({ username, ref, attempts: 0, busy: 0 });
   }
-  log(`[instagram] ${tasks.length} post(s) to download across ${accounts.length} account(s)`);
+  if (!signal?.aborted) {
+    await deps.onDiscoveryDone?.({
+      toDownload: tasks.length,
+      alreadyArchived,
+      failedAccounts: [...failed].map(([username, error]) => ({ username, error })),
+    });
+  }
 
-  const cooldown = { until: 0, streak: 0 };
+  progress.setPhase('downloading');
+  const active = accounts.length - failed.size;
+  log.info(
+    `── download: ${tasks.length} post(s) to fetch from ${active} account(s), ` +
+      `${alreadyArchived} already archived, ${options.concurrency} worker(s) ──`,
+  );
+
+  const cooldown = { until: 0, streak: 0, pausedMs: 0 };
+  let stopReason: string | undefined;
+  const stop = (reason: string): void => {
+    if (stopReason) return;
+    stopReason = reason;
+    progress.setStopReason(reason);
+    log.error(`download stopped for this run: ${reason}`);
+  };
 
   const worker = async (): Promise<void> => {
-    while (!signal?.aborted) {
+    while (!signal?.aborted && !stopReason) {
       const task = tasks.shift();
       if (!task) return;
       const wait = cooldown.until - now();
       if (wait > 0) await sleep(wait);
+      if (stopReason || signal?.aborted) {
+        tasks.unshift(task);
+        return;
+      }
       progress.setCurrentAccount(task.username);
       const { username, ref } = task;
       const account = state.account(username);
+      const alog = log.child(username);
       try {
         const item = await deps.source.fetchItem(ref.id);
         const saved = await storage.saveAccountItem(username, item);
@@ -193,48 +302,91 @@ export async function runBacklog(
         delete account.failures[ref.id];
         cooldown.streak = 0;
         progress.complete(username);
+        alog.debug(`saved ${ref.id} (${saved.mediaCount} file(s))`);
       } catch (err) {
         if (err instanceof ItemUnavailableError) {
           account.unavailable.push(ref.id);
-          log(`[instagram:${username}] ${ref.id} is gone from the site, skipping`);
+          alog.warn(`post ${ref.id} is gone from the site, skipped`);
           progress.complete(username);
+        } else if (err instanceof SolverUnavailableError) {
+          tasks.unshift(task);
+          stop(`Byparr is not reachable (${message(err)})`);
         } else if (err instanceof SourceBusyError && task.busy < options.maxBusyRetries) {
           task.busy += 1;
           cooldown.streak += 1;
-          const backoff = Math.min(options.cooldownMs * 2 ** (cooldown.streak - 1), options.maxCooldownMs);
+          const backoff = Math.min(
+            options.cooldownMs * 2 ** (cooldown.streak - 1),
+            options.maxCooldownMs,
+          );
+          cooldown.pausedMs += backoff;
           cooldown.until = Math.max(cooldown.until, now() + backoff);
-          log(`[instagram] rate limited, all workers pause ${Math.round(backoff / 1000)}s`);
           tasks.push(task);
+          if (cooldown.streak >= options.maxBusyStreak) {
+            stop(`Pixnoy refused ${cooldown.streak} requests in a row (${message(err)})`);
+          } else if (cooldown.pausedMs >= options.maxPausedMs) {
+            stop(
+              `Pixnoy kept rate limiting: ${Math.round(cooldown.pausedMs / 60_000)} min of pauses in this run`,
+            );
+          } else {
+            log.warn(
+              `rate limited by Pixnoy, all workers pause ${Math.round(backoff / 1000)}s ` +
+                `(${cooldown.streak} in a row)`,
+            );
+          }
         } else {
           task.attempts += 1;
           account.failures[ref.id] = { attempts: task.attempts, error: message(err) };
           if (task.attempts >= options.maxAttempts) {
             result(username).failedItems = (result(username).failedItems ?? 0) + 1;
             progress.fail(username);
-            log(`[instagram:${username}] giving up on ${ref.id} for this run: ${message(err)}`);
+            alog.warn(`post ${ref.id} given up for this run after ${task.attempts} attempts: ${message(err)}`);
           } else {
+            alog.debug(`post ${ref.id} failed (attempt ${task.attempts}): ${message(err)}`);
             tasks.push(task);
           }
           await state.save();
         }
       }
-      if (options.postDelayMs > 0) await sleep(options.postDelayMs);
+      if (options.postDelayMs > 0 && !stopReason) await sleep(options.postDelayMs);
     }
   };
 
   await Promise.all(Array.from({ length: options.concurrency }, () => worker()));
 
   // ── Wrap up: what is complete now? ─────────────────────────────────────
+  let left = 0;
   for (const username of accounts) {
     const account = state.account(username);
-    const left = await pendingFor(username, deps);
-    account.backlogComplete = account.discovery === 'complete' && left.length === 0;
-    result(username).backlogComplete = account.backlogComplete;
-    if (result(username).failedItems === 0 && left.length > 0 && !result(username).error && !signal?.aborted) {
-      result(username).failedItems = left.length;
+    const pending = await pendingFor(username, deps);
+    account.backlogComplete = account.discovery === 'complete' && pending.length === 0;
+    const r = result(username);
+    r.backlogComplete = account.backlogComplete;
+    if (!failed.has(username)) left += pending.length;
+    if (
+      (r.failedItems ?? 0) === 0 &&
+      pending.length > 0 &&
+      !r.error &&
+      !signal?.aborted &&
+      !stopReason
+    ) {
+      r.failedItems = pending.length;
     }
   }
+  const avg = progress.snapshot().avgMsPerPost;
+  if (avg !== null) state.lastMsPerPost = Math.round(avg);
   await state.save();
   progress.setCurrentAccount(null);
-  return accounts.map(result);
+
+  const done = accounts.reduce((sum, u) => sum + result(u).newItems, 0);
+  const end = signal?.aborted ? 'stopped' : stopReason ? 'cut short' : 'done';
+  log.info(`── download: ${end}, ${done} saved, ${left} left for a later run ──`);
+
+  const outcome: BacklogOutcome = {
+    accounts: accounts.map(result),
+    failedAccounts: [...failed.keys()],
+    aborted: signal?.aborted ?? false,
+    left,
+  };
+  if (stopReason) outcome.stopReason = stopReason;
+  return outcome;
 }

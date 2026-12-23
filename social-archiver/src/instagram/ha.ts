@@ -12,7 +12,8 @@
  */
 
 import { type IClientOptions, type MqttClient, connectAsync } from 'mqtt';
-import { type ProgressSnapshot } from './progress.js';
+import type { Logger } from '../log.js';
+import { type ProgressSnapshot, RUN_PHASES } from './progress.js';
 
 const BASE = 'social-archiver';
 const AVAILABILITY_TOPIC = `${BASE}/availability`;
@@ -64,8 +65,10 @@ export function buildDiscovery(accounts: string[], previous: string[] = []): Dis
       payload: {
         ...base('instagram_status', 'Instagram status'),
         value_template: '{{ value_json.status }}',
+        json_attributes_topic: STATE_TOPIC,
+        json_attributes_template: '{{ {"reason": value_json.reason} | tojson }}',
         device_class: 'enum',
-        options: ['idle', 'discovering', 'downloading', 'migrating', 'done', 'error'],
+        options: [...RUN_PHASES],
         icon: 'mdi:instagram',
       },
     },
@@ -127,6 +130,17 @@ export function buildDiscovery(accounts: string[], previous: string[] = []): Dis
       },
     },
     {
+      topic: configTopic('instagram_accounts_failed'),
+      payload: {
+        ...base('instagram_accounts_failed', 'Instagram accounts failed'),
+        value_template: '{{ value_json.accounts_failed }}',
+        json_attributes_topic: STATE_TOPIC,
+        json_attributes_template: '{{ {"failed_accounts": value_json.failed_accounts} | tojson }}',
+        state_class: 'measurement',
+        icon: 'mdi:account-alert',
+      },
+    },
+    {
       topic: configTopic('instagram_current_account'),
       payload: {
         ...base('instagram_current_account', 'Instagram current account'),
@@ -171,6 +185,9 @@ export function buildState(snapshot: ProgressSnapshot): Record<string, unknown> 
     total: snapshot.total,
     failed: snapshot.failed,
     current_account: snapshot.currentAccount ?? 'none',
+    accounts_failed: snapshot.failedAccounts.length,
+    failed_accounts: snapshot.failedAccounts,
+    reason: snapshot.stopReason,
   };
 }
 
@@ -187,6 +204,7 @@ export function buildAccountState(
     already_archived: account.alreadyArchived,
     discovered: account.discovered,
     discovery_done: account.discoveryDone,
+    error: account.error ?? null,
   };
 }
 
@@ -238,7 +256,7 @@ type Connect = (url: string, options: IClientOptions) => Promise<MqttClient>;
 export class HaPublisher {
   private constructor(
     private readonly client: MqttClient,
-    private readonly log: (message: string) => void,
+    private readonly log: Logger,
   ) {}
 
   /**
@@ -251,7 +269,7 @@ export class HaPublisher {
     credentials: MqttCredentials,
     accounts: string[],
     previous: string[],
-    log: (message: string) => void,
+    log: Logger,
     connect: Connect = connectAsync,
   ): Promise<HaPublisher> {
     const client = await connect(credentials.url, {
@@ -267,7 +285,7 @@ export class HaPublisher {
       await publisher.send(message.topic, message.payload === null ? '' : JSON.stringify(message.payload));
     }
     await publisher.send(AVAILABILITY_TOPIC, 'online');
-    log('[ha] MQTT connected, Home Assistant sensors announced');
+    log.info('MQTT connected, Home Assistant sensors announced');
     return publisher;
   }
 
@@ -275,7 +293,7 @@ export class HaPublisher {
     try {
       await this.client.publishAsync(topic, payload, { retain: true, qos: 1 });
     } catch (err) {
-      this.log(`[ha] publish to ${topic} failed: ${(err as Error).message}`);
+      this.log.warn(`publish to ${topic} failed: ${(err as Error).message}`);
     }
   }
 

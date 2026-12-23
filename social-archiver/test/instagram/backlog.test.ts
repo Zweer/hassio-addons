@@ -13,10 +13,12 @@ import {
   type FeedPage,
   type InstagramSource,
   ItemUnavailableError,
+  SolverUnavailableError,
   SourceBusyError,
 } from '../../src/instagram/provider.js';
 import { type Cursor, type PostRef, StateStore } from '../../src/instagram/state.js';
 import { Storage } from '../../src/storage.js';
+import { memoryLogger } from '../logging.js';
 import type { IngestItem } from '../../src/types.js';
 
 let dir: string;
@@ -106,7 +108,7 @@ async function harness(overrides: Partial<BacklogDeps['options']> = {}): Promise
   const state = new StateStore(join(dir, '.state'));
   await state.load();
   const progress = new ProgressTracker({ now: Date.now });
-  const logs: string[] = [];
+  const { log, lines: logs } = memoryLogger();
   const sleeps: number[] = [];
   const deps: BacklogDeps = {
     source,
@@ -118,7 +120,7 @@ async function harness(overrides: Partial<BacklogDeps['options']> = {}): Promise
       sleeps.push(ms);
     },
     now: Date.now,
-    log: (m) => logs.push(m),
+    log: log.child('instagram'),
   };
   return { source, storage, state, progress, logs, sleeps, deps };
 }
@@ -128,7 +130,9 @@ describe('runBacklog: full backlog', () => {
     const h = await harness();
     h.source.feeds.set('nasa', feedOf('nasa', 7));
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(h.source.served).toEqual(['nasa@0', 'nasa@1', 'nasa@2']);
     expect(r).toMatchObject({
@@ -172,7 +176,9 @@ describe('runBacklog: full backlog', () => {
     await mkdir(join(dir, 'instagram', 'nasa', '2026-01-01_nasa-1'), { recursive: true });
     await mkdir(join(dir, 'instagram', 'nasa', '2026-01-01_nasa-2'), { recursive: true });
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(h.source.fetched).toEqual(['nasa-3', 'nasa-4', 'nasa-5']);
     expect(r.newItems).toBe(3);
@@ -195,7 +201,9 @@ describe('runBacklog: resume', () => {
     const h = await harness();
     h.source.feeds.set('nasa', feedOf('nasa', 9)); // 3 pages
     h.source.crashAfterPages = 2;
-    const [crashed] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [crashed],
+    } = await runBacklog(['nasa'], h.deps);
     expect(crashed.error).toMatch(/network went away/);
     expect(h.state.account('nasa')).toMatchObject({ discovery: 'running', discovered: 6 });
     expect(h.state.account('nasa').cursor?.next).toBe('2');
@@ -206,7 +214,9 @@ describe('runBacklog: resume', () => {
     const fresh = await harness();
     fresh.source.feeds.set('nasa', feedOf('nasa', 9));
     fresh.deps.state = state;
-    const [r] = await runBacklog(['nasa'], fresh.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], fresh.deps);
 
     expect(fresh.source.served).toEqual(['nasa@2']);
     expect(r.error).toBeUndefined();
@@ -226,13 +236,17 @@ describe('runBacklog: resume', () => {
       if (id === 'nasa-2') controller.abort();
       return item;
     };
-    const [partial] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [partial],
+    } = await runBacklog(['nasa'], h.deps);
     expect(partial.newItems).toBe(2);
     expect(partial.backlogComplete).toBe(false);
 
     const again = await harness();
     again.source.feeds.set('nasa', feedOf('nasa', 6));
-    const [r] = await runBacklog(['nasa'], { ...again.deps, state: h.state });
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], { ...again.deps, state: h.state });
 
     expect(again.source.fetched).toEqual(['nasa-3', 'nasa-4', 'nasa-5', 'nasa-6']);
     expect(r.backlogComplete).toBe(true);
@@ -255,7 +269,9 @@ describe('runBacklog: monitoring after the backlog is complete', () => {
     h.source.served = [];
     h.source.fetched = [];
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(r.mode).toBe('incremental');
     expect(r.newItems).toBe(2);
@@ -272,7 +288,9 @@ describe('runBacklog: monitoring after the backlog is complete', () => {
     h.source.served = [];
     h.source.fetched = [];
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(r.newItems).toBe(0);
     expect(h.source.fetched).toEqual([]);
@@ -285,7 +303,7 @@ describe('runBacklog: failures', () => {
     const h = await harness();
     h.source.feeds.set('good', feedOf('good', 3));
 
-    const results = await runBacklog(['missing', 'good'], h.deps);
+    const { accounts: results } = await runBacklog(['missing', 'good'], h.deps);
 
     expect(results[0].error).toMatch(/profile unavailable/);
     expect(results[0].backlogComplete).toBe(false);
@@ -297,7 +315,9 @@ describe('runBacklog: failures', () => {
     h.source.feeds.set('nasa', feedOf('nasa', 3));
     h.source.failures.set('nasa-2', [new Error('a'), new Error('b'), new Error('c')]);
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(r.newItems).toBe(2);
     expect(r.failedItems).toBe(1);
@@ -311,7 +331,9 @@ describe('runBacklog: failures', () => {
     h.source.feeds.set('nasa', feedOf('nasa', 3));
     h.source.failures.set('nasa-2', [new Error('flaky')]);
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(r).toMatchObject({ newItems: 3, failedItems: 0, backlogComplete: true });
     expect(h.state.account('nasa').failures).toEqual({});
@@ -322,7 +344,9 @@ describe('runBacklog: failures', () => {
     h.source.feeds.set('nasa', feedOf('nasa', 3));
     h.source.failures.set('nasa-2', [new ItemUnavailableError('404')]);
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(r).toMatchObject({ newItems: 2, backlogComplete: true });
     expect(h.state.account('nasa').unavailable).toEqual(['nasa-2']);
@@ -338,7 +362,9 @@ describe('runBacklog: failures', () => {
     h.source.feeds.set('nasa', feedOf('nasa', 4));
     h.source.failures.set('nasa-1', [new SourceBusyError('429'), new SourceBusyError('429')]);
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(r).toMatchObject({ newItems: 4, failedItems: 0, backlogComplete: true });
     expect(h.logs.filter((l) => l.includes('rate limited'))).toHaveLength(2);
@@ -352,9 +378,149 @@ describe('runBacklog: failures', () => {
     h.deps.signal = controller.signal;
     controller.abort();
 
-    const [r] = await runBacklog(['nasa'], h.deps);
+    const {
+      accounts: [r],
+    } = await runBacklog(['nasa'], h.deps);
 
     expect(r.newItems).toBe(0);
     expect(h.source.fetched).toEqual([]);
+  });
+});
+
+describe('runBacklog: safety switch', () => {
+  it('stops the run after too many rate limits in a row, with a reason, keeping the rest queued', async () => {
+    const h = await harness({ concurrency: 1, maxBusyStreak: 5, maxBusyRetries: 100 });
+    h.source.feeds.set('nasa', feedOf('nasa', 3));
+    for (const id of ['nasa-1', 'nasa-2', 'nasa-3']) {
+      h.source.failures.set(id, Array.from({ length: 50 }, () => new SourceBusyError('429')));
+    }
+
+    const outcome = await runBacklog(['nasa'], h.deps);
+
+    expect(outcome.stopReason).toMatch(/refused 5 requests in a row/);
+    expect(outcome.left).toBe(3);
+    expect(outcome.accounts[0]).toMatchObject({ newItems: 0, backlogComplete: false, failedItems: 0 });
+    expect(h.progress.snapshot().stopReason).toMatch(/in a row/);
+    expect(h.logs.some((l) => l.includes('ERROR [instagram] download stopped for this run'))).toBe(
+      true,
+    );
+  });
+
+  it('stops after too much cumulated pause even with successes in between', async () => {
+    const h = await harness({ concurrency: 1, cooldownMs: 1000, maxPausedMs: 3000 });
+    h.source.feeds.set('nasa', feedOf('nasa', 6));
+    for (const id of ['nasa-1', 'nasa-2', 'nasa-3', 'nasa-4']) {
+      h.source.failures.set(id, [new SourceBusyError('429')]);
+    }
+
+    const outcome = await runBacklog(['nasa'], h.deps);
+
+    expect(outcome.stopReason).toMatch(/min of pauses/);
+    expect(outcome.left).toBeGreaterThan(0);
+  });
+
+  it('stops at once when Byparr cannot be reached', async () => {
+    const h = await harness({ concurrency: 1 });
+    h.source.feeds.set('nasa', feedOf('nasa', 3));
+    h.source.failures.set('nasa-2', [new SolverUnavailableError('Byparr solver is unreachable')]);
+
+    const outcome = await runBacklog(['nasa'], h.deps);
+
+    expect(h.source.fetched).toEqual(['nasa-1']);
+    expect(outcome.stopReason).toMatch(/Byparr is not reachable/);
+    expect(outcome.left).toBe(2);
+    expect(h.state.account('nasa').failures).toEqual({}); // not counted against the post
+  });
+
+  it('resets the streak on success, so scattered rate limits never trip it', async () => {
+    const h = await harness({ concurrency: 1, maxBusyStreak: 2 });
+    h.source.feeds.set('nasa', feedOf('nasa', 4));
+    h.source.failures.set('nasa-1', [new SourceBusyError('429')]);
+    h.source.failures.set('nasa-3', [new SourceBusyError('429')]);
+
+    const outcome = await runBacklog(['nasa'], h.deps);
+
+    expect(outcome.stopReason).toBeUndefined();
+    expect(outcome.accounts[0]).toMatchObject({ newItems: 4, backlogComplete: true });
+  });
+});
+
+describe('runBacklog: failing accounts', () => {
+  it('marks the account in the state, skips it, and reports it everywhere', async () => {
+    const h = await harness();
+    h.source.feeds.set('good', feedOf('good', 2));
+
+    const outcome = await runBacklog(['gone', 'good'], h.deps);
+
+    expect(outcome.failedAccounts).toEqual(['gone']);
+    expect(h.state.account('gone')).toMatchObject({
+      lastError: 'profile unavailable: gone',
+      since: expect.any(String),
+    });
+    expect(h.progress.snapshot().failedAccounts).toEqual(['gone']);
+    expect(h.progress.snapshot().accounts.find((a) => a.username === 'gone')?.error).toBe(
+      'profile unavailable: gone',
+    );
+    expect(
+      h.logs.some((l) => l.includes('ERROR [instagram/gone] discovery failed, skipped this run')),
+    ).toBe(true);
+    expect(outcome.accounts[1]).toMatchObject({ newItems: 2, backlogComplete: true });
+  });
+
+  it('keeps the first failure time across runs and clears it when the account works again', async () => {
+    const h = await harness();
+    await runBacklog(['flaky'], h.deps);
+    const since = h.state.account('flaky').since;
+
+    await runBacklog(['flaky'], h.deps);
+    expect(h.state.account('flaky').since).toBe(since);
+
+    h.source.feeds.set('flaky', feedOf('flaky', 1));
+    await runBacklog(['flaky'], h.deps);
+    expect(h.state.account('flaky').lastError).toBeUndefined();
+    expect(h.state.account('flaky').since).toBeUndefined();
+  });
+
+  it('tells the discovery hook what is to download and which accounts were skipped', async () => {
+    const h = await harness();
+    h.source.feeds.set('good', feedOf('good', 4));
+    await mkdir(join(dir, 'instagram', 'good', '2026-01-01_good-1'), { recursive: true });
+    const summaries: unknown[] = [];
+    h.deps.onDiscoveryDone = async (s) => {
+      summaries.push(s);
+    };
+
+    await runBacklog(['gone', 'good'], h.deps);
+
+    expect(summaries).toEqual([
+      {
+        toDownload: 3,
+        alreadyArchived: 1,
+        failedAccounts: [{ username: 'gone', error: 'profile unavailable: gone' }],
+      },
+    ]);
+  });
+});
+
+describe('runBacklog: phase logs', () => {
+  it('logs the start and end of every discovery, the download banners, and why discovery ended', async () => {
+    const h = await harness();
+    h.source.feeds.set('nasa', feedOf('nasa', 7));
+
+    await runBacklog(['nasa'], h.deps);
+    const text = h.logs.join('\n');
+
+    expect(text).toContain('[instagram] ── discovery: 1 account(s) ──');
+    expect(text).toContain('[instagram/nasa] discovery: start, full feed from the first page');
+    expect(text).toContain(
+      '[instagram/nasa] discovery: done (end of the feed), 7 posts known, 7 new in 3 page(s)',
+    );
+    expect(text).toContain('[instagram] ── download: 7 post(s) to fetch from 1 account(s)');
+    expect(text).toContain('[instagram] ── download: done, 7 saved, 0 left for a later run ──');
+
+    h.logs.length = 0;
+    await runBacklog(['nasa'], h.deps);
+    expect(h.logs.join('\n')).toContain('discovery: start, newest pages only');
+    expect(h.logs.join('\n')).toContain('discovery: done (no new posts in 2 pages)');
   });
 });

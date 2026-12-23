@@ -1,10 +1,11 @@
 import { ConfigError, type Config, loadConfig } from './config.js';
-import { DiscordNotifier } from './notify.js';
+import { configureLogging, formatClock, getLogger } from './log.js';
+import { DiscordNotifier, type RunNotes } from './notify.js';
 import { join } from 'node:path';
-import { DEFAULT_BACKLOG_OPTIONS, runBacklog } from './instagram/backlog.js';
+import { type BacklogOutcome, DEFAULT_BACKLOG_OPTIONS, runBacklog } from './instagram/backlog.js';
 import { HaPublisher, resolveMqtt } from './instagram/ha.js';
 import { migrateAccounts } from './instagram/migrate.js';
-import { ProgressTracker } from './instagram/progress.js';
+import { ProgressTracker, formatDuration } from './instagram/progress.js';
 import { PixnoyProvider } from './instagram/provider.js';
 import { ProgressReporter } from './instagram/reporter.js';
 import { StateStore } from './instagram/state.js';
@@ -30,21 +31,30 @@ function providerOptions(config: Config): {
 
 // ─── Instagram ───────────────────────────────────────────────────────────────
 
-const log = (message: string): void => console.log(message);
+const igLog = getLogger('instagram');
+const haLog = getLogger('ha');
+const runLog = getLogger('run');
+
+/** Rough wall time per post before this run measured one (a Byparr load plus the pause). */
+const FIRST_GUESS_MS_PER_POST = 16_000;
 
 async function runInstagram(
   config: Config,
   storage: Storage,
   results: SourceResult[],
   signal: AbortSignal,
-): Promise<void> {
+  notifier: DiscordNotifier | undefined,
+): Promise<RunNotes> {
   const accounts = config.instagram.accounts;
   if (accounts.length === 0) {
-    console.log('[instagram] no accounts configured — skipping.');
-    return;
+    igLog.info('no accounts configured, skipping');
+    return {};
   }
   if (config.byparrUrl === undefined) throw new Error('SA_BYPARR_URL is required for Instagram');
-  console.log(`[instagram] archiving ${accounts.length} account(s) through Pixnoy`);
+  igLog.info(
+    `start: ${accounts.length} account(s) through Pixnoy, ${config.instagram.concurrency} worker(s), ` +
+      `Byparr ${config.byparrUrl}`,
+  );
 
   const state = new StateStore(join(config.outputDir, '.social-archiver', 'instagram'));
   await state.load();
@@ -54,23 +64,24 @@ async function runInstagram(
   const mqtt = await resolveMqtt(config.mqtt);
   if (mqtt.credentials) {
     try {
-      publisher = await HaPublisher.connect(mqtt.credentials, accounts, state.haAccounts, log);
+      publisher = await HaPublisher.connect(mqtt.credentials, accounts, state.haAccounts, haLog);
       state.haAccounts = accounts;
       await state.save();
     } catch (err) {
-      log(`[ha] could not connect to MQTT, continuing without sensors: ${(err as Error).message}`);
+      haLog.warn(`could not connect to MQTT, continuing without sensors: ${(err as Error).message}`);
     }
   } else {
-    log(`[ha] no Home Assistant sensors: ${mqtt.reason}`);
+    haLog.info(`no Home Assistant sensors: ${mqtt.reason}`);
   }
   const reporter = new ProgressReporter(
     progress,
-    log,
+    igLog,
     config.progressIntervalSeconds * 1000,
     publisher,
   );
   reporter.start();
 
+  const notes: RunNotes = {};
   try {
     const provider = new PixnoyProvider({
       byparrUrl: config.byparrUrl,
@@ -80,7 +91,11 @@ async function runInstagram(
         : {}),
       ...(config.maxDownloadBytes !== undefined ? { maxDownloadBytes: config.maxDownloadBytes } : {}),
     });
-    const runResults = await runBacklog(accounts, {
+    const msPerPost =
+      state.lastMsPerPost ??
+      (FIRST_GUESS_MS_PER_POST + config.instagram.postDelayMs) / config.instagram.concurrency;
+    await reporter.publish();
+    const outcome = await runBacklog(accounts, {
       source: provider,
       storage,
       state,
@@ -92,26 +107,96 @@ async function runInstagram(
       },
       sleep,
       now: Date.now,
-      log,
+      log: igLog,
       signal,
+      onDiscoveryDone: async (summary) => {
+        const etaMs = summary.toDownload * msPerPost;
+        igLog.info(
+          `discovery finished: ${summary.toDownload} post(s) to download, first estimate ` +
+            `~${formatDuration(etaMs)} (${formatClock(new Date(Date.now() + etaMs), new Date())})` +
+            `${summary.failedAccounts.length ? `, ${summary.failedAccounts.length} account(s) skipped` : ''}`,
+        );
+        await reporter.publish();
+        if (!notifier) return;
+        try {
+          await notifier.sendDiscovery(
+            {
+              ...summary,
+              accounts: accounts.length,
+              etaMs,
+              etaAt: formatClock(new Date(Date.now() + etaMs), new Date()),
+            },
+            config.notifyEmpty,
+          );
+        } catch (err) {
+          getLogger('discord').warn(`discovery message failed: ${(err as Error).message}`);
+        }
+      },
     });
-    results.push(...runResults);
+    results.push(...outcome.accounts);
+    if (outcome.stopReason) notes.stopReason = outcome.stopReason;
+    if (outcome.left > 0) notes.left = outcome.left;
+    if (outcome.aborted) notes.stopped = true;
 
-    if (config.instagram.migrate !== 'off') {
+    if (config.instagram.migrate !== 'off' && !outcome.aborted) {
       progress.setPhase('migrating');
-      await migrateAccounts(accounts, { storage, state, mode: config.instagram.migrate, log });
+      await reporter.publish();
+      await migrateAccounts(accounts, {
+        storage,
+        state,
+        mode: config.instagram.migrate,
+        log: getLogger('migrate'),
+      });
     }
-    progress.setPhase(signal.aborted ? 'idle' : runResults.some((r) => r.error) ? 'error' : 'done');
+
+    const phase = outcome.aborted
+      ? 'stopped'
+      : outcome.stopReason || outcome.failedAccounts.length > 0
+        ? 'error'
+        : 'done';
+    progress.setPhase(phase);
+    logSummary(outcome, accounts, state);
   } catch (err) {
     progress.setPhase('error');
+    progress.setStopReason((err as Error).message);
     throw err;
   } finally {
     await reporter.stop();
     await publisher?.close();
   }
+  return notes;
+}
+
+/** The end-of-run summary and what the next runs will do. */
+function logSummary(outcome: BacklogOutcome, accounts: string[], state: StateStore): void {
+  const saved = outcome.accounts.reduce((sum, r) => sum + r.newItems, 0);
+  const files = outcome.accounts.reduce((sum, r) => sum + r.newMediaFiles, 0);
+  const given = outcome.accounts.reduce((sum, r) => sum + (r.failedItems ?? 0), 0);
+  const parts = [`${saved} post(s) saved (${files} file(s))`];
+  if (given > 0) parts.push(`${given} not saved`);
+  if (outcome.failedAccounts.length > 0) {
+    parts.push(`${outcome.failedAccounts.length} account(s) skipped: ${outcome.failedAccounts.join(', ')}`);
+  }
+  const how = outcome.aborted ? 'stopped' : outcome.stopReason ? 'cut short' : 'done';
+  const line = `── summary: run ${how}, ${parts.join(', ')} ──`;
+  if (outcome.stopReason || outcome.failedAccounts.length > 0) igLog.warn(line);
+  else igLog.info(line);
+
+  const monitoring = accounts.filter((u) => state.account(u).backlogComplete);
+  const backlog = accounts.filter(
+    (u) => !state.account(u).backlogComplete && !outcome.failedAccounts.includes(u),
+  );
+  if (monitoring.length > 0) {
+    igLog.info(`monitoring: next runs read only the newest pages of ${monitoring.join(', ')}`);
+  }
+  if (backlog.length > 0) {
+    igLog.info(`backlog: next run continues the history of ${backlog.join(', ')}`);
+  }
 }
 
 // ─── Pinterest ─────────────────────────────────────────────────────────────
+
+const pinLog = getLogger('pinterest');
 
 /** One queued query in the BFS traversal. */
 interface QueryNode {
@@ -143,7 +228,7 @@ async function archiveQuery(
     collection = await provider.fetch(node.query);
   } catch (err) {
     result.error = err instanceof Error ? err.message : String(err);
-    console.error(`[pinterest:${node.query}] fetch failed: ${result.error}`);
+    pinLog.child(node.query).error(`fetch failed: ${result.error}`);
     return { result, related: [] };
   }
 
@@ -173,14 +258,17 @@ async function archiveQuery(
       result.newMediaFiles += out.mediaCount;
       if (out.preview) result.previews.push(out.preview);
       saved++;
-      console.log(`[pinterest:${node.query}] saved ${item.id} (${out.mediaCount} files)`);
+      pinLog.child(node.query).debug(`saved ${item.id} (${out.mediaCount} files)`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[pinterest:${node.query}] failed to save ${item.id}: ${msg}`);
+      pinLog.child(node.query).warn(`failed to save ${item.id}: ${msg}`);
       result.failedItems = (result.failedItems ?? 0) + 1;
     }
   }
 
+  pinLog
+    .child(node.query)
+    .info(`${result.newItems} new pin(s), ${related.length} related search(es)`);
   return { result, related };
 }
 
@@ -191,11 +279,11 @@ async function runPinterest(
 ): Promise<void> {
   const { queries, depth, maxImages, maxQueries } = config.pinterest;
   if (queries.length === 0) {
-    console.log('[pinterest] no queries configured — skipping.');
+    pinLog.info('no queries configured, skipping');
     return;
   }
-  console.log(
-    `[pinterest] ${queries.length} seed query(ies), depth=${depth}, max_queries=${maxQueries}, max_images=${maxImages}`,
+  pinLog.info(
+    `start: ${queries.length} seed query(ies), depth=${depth}, max_queries=${maxQueries}, max_images=${maxImages}`,
   );
 
   const provider = new PinterestProvider({ ...providerOptions(config), maxImages });
@@ -207,7 +295,7 @@ async function runPinterest(
 
   while (queue.length > 0) {
     if (visited >= maxQueries) {
-      console.log(`[pinterest] max_queries (${maxQueries}) reached — stopping cleanly.`);
+      pinLog.info(`max_queries (${maxQueries}) reached, stopping`);
       break;
     }
     const node = queue.shift() as QueryNode;
@@ -229,7 +317,7 @@ async function runPinterest(
     if (config.requestDelayMs > 0) await sleep(config.requestDelayMs);
   }
 
-  console.log(`[pinterest] visited ${visited} query(ies).`);
+  pinLog.info(`done: visited ${visited} query(ies)`);
 }
 
 // ─── Entry point ─────────────────────────────────────────────────────────────
@@ -240,58 +328,63 @@ async function main(): Promise<void> {
     config = loadConfig();
   } catch (err) {
     if (err instanceof ConfigError) {
-      console.error(`[social-archiver] Config error: ${err.message}`);
+      getLogger('config').error(err.message);
       process.exit(1);
     }
     throw err;
   }
+  configureLogging({ level: config.logLevel });
 
   const useInstagram = config.sources.includes('instagram');
   const usePinterest = config.sources.includes('pinterest');
   const hasInstagram = useInstagram && config.instagram.accounts.length > 0;
   const hasPinterest = usePinterest && config.pinterest.queries.length > 0;
   if (!hasInstagram && !hasPinterest) {
-    console.warn(
-      `[social-archiver] Nothing configured for sources=${config.sources.join(",")} (no accounts, no queries) — nothing to do.`,
+    runLog.warn(
+      `nothing configured for sources=${config.sources.join(',')} (no accounts, no queries): nothing to do`,
     );
     return;
   }
 
-  console.log(`[social-archiver] Output → ${config.outputDir}`);
+  runLog.info(`archive in ${config.outputDir}, log level ${config.logLevel}`);
 
   const storage = new Storage({
     outputDir: config.outputDir,
     requestDelayMs: config.requestDelayMs,
   });
+  const notifier = config.discordWebhookUrl
+    ? new DiscordNotifier(config.discordWebhookUrl)
+    : undefined;
 
   const results: SourceResult[] = [];
   const controller = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     process.once(sig, () => {
-      console.log(`[social-archiver] ${sig} received — stopping after the posts in flight…`);
+      runLog.warn(`${sig} received: stopping after the posts in flight`);
       controller.abort();
     });
   }
-  if (useInstagram) await runInstagram(config, storage, results, controller.signal);
-  if (usePinterest) await runPinterest(config, storage, results);
+  let notes: RunNotes = {};
+  if (useInstagram) notes = await runInstagram(config, storage, results, controller.signal, notifier);
+  if (usePinterest && !controller.signal.aborted) await runPinterest(config, storage, results);
 
   const totalNew = results.reduce((s, r) => s + r.newItems, 0);
   const totalFiles = results.reduce((s, r) => s + r.newMediaFiles, 0);
-  console.log(`[social-archiver] Done — ${totalNew} new item(s), ${totalFiles} file(s).`);
+  runLog.info(`finished: ${totalNew} new item(s), ${totalFiles} file(s)`);
 
-  if (config.discordWebhookUrl) {
+  if (notifier) {
     try {
-      const notifier = new DiscordNotifier(config.discordWebhookUrl);
-      await notifier.sendSummary(results, config.notifyEmpty);
+      const sent = await notifier.sendSummary(results, config.notifyEmpty, notes);
+      getLogger('discord').info(sent ? 'run summary sent' : 'nothing new: no run summary');
     } catch (err) {
-      console.error(
-        `[social-archiver] Discord notify failed: ${err instanceof Error ? err.message : String(err)}`,
+      getLogger('discord').error(
+        `run summary failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   }
 }
 
 main().catch((err) => {
-  console.error('[social-archiver] Fatal:', err);
+  runLog.error(`fatal: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
   process.exit(1);
 });

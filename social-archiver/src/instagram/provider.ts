@@ -36,6 +36,12 @@ export class ItemUnavailableError extends Error {}
 /** The site is rate limiting or challenging us: back off before the next post. */
 export class SourceBusyError extends Error {}
 
+/** The Cloudflare solver (Byparr) cannot be reached or keeps failing: stop the run. */
+export class SolverUnavailableError extends Error {}
+
+/** `ChallengeError`s that come from the solver itself rather than from Pixnoy. */
+const SOLVER_FAILURE = /^Byparr solver (is unreachable|returned HTTP|returned a non-JSON)/;
+
 /** Map a Pixnoy post to the source-agnostic item the storage writes. */
 export function toIngestItem(
   post: Post,
@@ -97,6 +103,9 @@ export class PixnoyProvider implements InstagramSource {
       post = await this.client.getPost(id);
     } catch (err) {
       if (err instanceof PostNotFoundError) throw new ItemUnavailableError(err.message);
+      if (err instanceof ChallengeError && SOLVER_FAILURE.test(err.message)) {
+        throw new SolverUnavailableError(err.message);
+      }
       if (err instanceof RateLimitError || err instanceof ChallengeError) {
         throw new SourceBusyError(err.message);
       }

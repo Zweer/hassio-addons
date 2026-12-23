@@ -1,4 +1,7 @@
 import type { IngestCollection, IngestItem, IngestMedia, IngestProvider } from '../types.js';
+import { getLogger } from '../log.js';
+
+const log = getLogger('pinterest');
 
 /**
  * Pinterest source — `kind: 'query'`. `fetch(target)` takes a search query and
@@ -217,8 +220,8 @@ export class PinterestProvider implements IngestProvider {
       } catch (err) {
         if (err instanceof StaleSessionError && resolves < SESSION_RESOLVE_MAX) {
           resolves++;
-          console.warn(
-            `[pinterest:${query}] session looks stale (${err.message}); ` +
+          log.child(query).warn(
+            `session looks stale (${err.message}); ` +
               're-solving the home session and retrying this query once.',
           );
           session = await this.refreshSession();
@@ -329,8 +332,8 @@ export class PinterestProvider implements IngestProvider {
         lastError = err;
         if (attempt < SESSION_MAX_ATTEMPTS) {
           const backoff = SESSION_RETRY_BACKOFF_MS * attempt;
-          console.warn(
-            `[pinterest] session bootstrap attempt ${attempt}/${SESSION_MAX_ATTEMPTS} failed ` +
+          log.warn(
+            `session bootstrap attempt ${attempt}/${SESSION_MAX_ATTEMPTS} failed ` +
               `(${err instanceof Error ? err.message : String(err)}); ` +
               `retrying in ${backoff}ms`,
           );

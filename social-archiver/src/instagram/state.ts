@@ -50,6 +50,10 @@ export interface AccountState {
   unavailable: string[];
   /** Posts that failed in earlier runs, with the attempts so far. */
   failures: Record<string, FailureRecord>;
+  /** Why the account failed in the latest run (cleared when it works again). */
+  lastError?: string;
+  /** When the account started failing, ISO 8601 (kept across failing runs). */
+  since?: string;
   updatedAt?: string;
 }
 
@@ -58,6 +62,8 @@ interface StateFile {
   accounts: Record<string, AccountState>;
   /** Accounts that had Home Assistant sensors, to clean up removed ones. */
   haAccounts: string[];
+  /** Average wall time per downloaded post in the last run, for the next first ETA. */
+  lastMsPerPost?: number;
 }
 
 const emptyAccount = (): AccountState => ({
@@ -100,7 +106,12 @@ export class StateStore {
     if (parsed.version !== 1) {
       throw new Error(`Unsupported state file version ${String(parsed.version)} (${this.file})`);
     }
-    this.data = { version: 1, accounts: parsed.accounts ?? {}, haAccounts: parsed.haAccounts ?? [] };
+    this.data = {
+      version: 1,
+      accounts: parsed.accounts ?? {},
+      haAccounts: parsed.haAccounts ?? [],
+      ...(parsed.lastMsPerPost !== undefined ? { lastMsPerPost: parsed.lastMsPerPost } : {}),
+    };
   }
 
   /** True when this account was never touched by the new pipeline. */
@@ -112,6 +123,29 @@ export class StateStore {
   account(username: string): AccountState {
     this.data.accounts[username] ??= emptyAccount();
     return this.data.accounts[username];
+  }
+
+  /** Mark an account as failing; `since` keeps the first failure time. */
+  markFailed(username: string, error: string): void {
+    const account = this.account(username);
+    account.lastError = error;
+    account.since ??= this.now().toISOString();
+  }
+
+  /** The account worked again: forget its failure. */
+  clearFailure(username: string): void {
+    const account = this.account(username);
+    delete account.lastError;
+    delete account.since;
+  }
+
+  get lastMsPerPost(): number | undefined {
+    return this.data.lastMsPerPost;
+  }
+
+  set lastMsPerPost(ms: number | undefined) {
+    if (ms === undefined) delete this.data.lastMsPerPost;
+    else this.data.lastMsPerPost = ms;
   }
 
   get haAccounts(): string[] {

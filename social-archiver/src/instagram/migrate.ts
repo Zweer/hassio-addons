@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { MigrateMode } from '../config.js';
+import type { Logger } from '../log.js';
 import type { Storage } from '../storage.js';
 import type { StateStore } from './state.js';
 
@@ -60,7 +61,8 @@ export interface MigrateDeps {
   storage: Storage;
   state: StateStore;
   mode: Exclude<MigrateMode, 'off'>;
-  log: (message: string) => void;
+  /** The `[migrate]` logger; accounts log through `log.child(<account>)`. */
+  log: Logger;
 }
 
 /**
@@ -76,22 +78,22 @@ export async function migrateAccounts(
   for (const username of accounts) {
     const plan = planMigration(storage, username);
     const ready = state.account(username).backlogComplete;
-    const prefix = `[migrate:${username}]`;
-    log(
-      `${prefix} ${plan.legacy.length} legacy folder(s), ${plan.kept} Pixnoy folder(s), ` +
+    const alog = log.child(username);
+    alog.info(
+      `${plan.legacy.length} legacy folder(s), ${plan.kept} Pixnoy folder(s), ` +
         `${plan.unknown.length} unknown (never touched)`,
     );
 
     if (!ready) {
-      log(`${prefix} backlog not complete yet: nothing is deleted`);
+      alog.warn('backlog not complete yet: nothing is deleted');
       if (mode === 'dry-run') {
-        for (const folder of plan.legacy) log(`${prefix} would delete ${folder} (once complete)`);
+        for (const folder of plan.legacy) alog.info(`would delete ${folder} (once complete)`);
       }
       results.push({ ...plan, action: 'blocked' });
       continue;
     }
     if (mode === 'dry-run') {
-      for (const folder of plan.legacy) log(`${prefix} would delete ${folder}`);
+      for (const folder of plan.legacy) alog.info(`would delete ${folder}`);
       results.push({ ...plan, action: 'dry-run' });
       continue;
     }
@@ -99,7 +101,7 @@ export async function migrateAccounts(
       await rm(storage.accountFolderPath(username, folder), { recursive: true, force: true });
     }
     storage.resetAccountIndex(username);
-    log(`${prefix} deleted ${plan.legacy.length} legacy folder(s)`);
+    alog.info(`deleted ${plan.legacy.length} legacy folder(s)`);
     results.push({ ...plan, action: 'deleted' });
   }
   return results;
