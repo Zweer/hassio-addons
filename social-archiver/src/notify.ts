@@ -16,33 +16,46 @@ const MAX_SUMMARY_PREVIEWS = 10;
 function sourceLabel(source: string): string {
   if (source === 'instagram') return 'Instagram';
   if (source === 'pinterest') return 'Pinterest';
+  if (source === 'shopify') return 'Shopify';
   return source;
 }
 
-/** Extra facts about the Instagram run for the final summary. */
+/** Extra facts about a backlog run (Instagram or Shopify) for the final summary. */
 export interface RunNotes {
+  /** Which source these notes are about. Defaults to `instagram`. */
+  source?: 'instagram' | 'shopify';
   /** Why the download stopped early (safety switch, Byparr). */
   stopReason?: string;
   /** Stopped by SIGTERM. */
   stopped?: boolean;
-  /** Posts left for a later run. */
+  /** Posts (or products) left for a later run. */
   left?: number;
 }
 
-function runNoteLines(run: RunNotes): string[] {
+function runNoteLines(runs: RunNotes[]): string[] {
   const lines: string[] = [];
-  if (run.stopped) lines.push('⏹ Instagram: giro interrotto (SIGTERM), riprende al prossimo avvio.');
-  if (run.stopReason) lines.push(`⛔ Instagram: download fermato in anticipo: ${run.stopReason}`);
-  if ((run.left ?? 0) > 0) lines.push(`⏳ Instagram: ${run.left} post da scaricare al prossimo giro.`);
+  for (const run of runs) {
+    const label = sourceLabel(run.source ?? 'instagram');
+    const noun = run.source === 'shopify' ? 'prodotti' : 'post';
+    if (run.stopped) lines.push(`⏹ ${label}: giro interrotto (SIGTERM), riprende al prossimo avvio.`);
+    if (run.stopReason) lines.push(`⛔ ${label}: download fermato in anticipo: ${run.stopReason}`);
+    if ((run.left ?? 0) > 0) lines.push(`⏳ ${label}: ${run.left} ${noun} da scaricare al prossimo giro.`);
+  }
   return lines;
 }
 
-/** What the Instagram discovery found, for the end-of-discovery message. */
+/** What the discovery found, for the end-of-discovery message. */
 export interface DiscoveryNotice {
+  /** Defaults to `instagram`. */
+  source?: 'instagram' | 'shopify';
+  /** Posts (Instagram) or products (Shopify) to download. */
   toDownload: number;
   alreadyArchived: number;
+  /** Accounts (Instagram) or shops (Shopify) walked. */
   accounts: number;
   failedAccounts: Array<{ username: string; error: string }>;
+  /** Images to download (Shopify only): the real size of the job. */
+  images?: number;
   /** Estimated time to download everything; `undefined` when unknown. */
   etaMs?: number;
   /** Expected finish, already formatted as local time. */
@@ -174,15 +187,20 @@ export class DiscordNotifier {
    */
   async sendDiscovery(notice: DiscoveryNotice, notifyEmpty: boolean): Promise<void> {
     if (notice.toDownload === 0 && notice.failedAccounts.length === 0 && !notifyEmpty) return;
+    const shopify = notice.source === 'shopify';
+    const images = shopify && notice.images !== undefined ? ` (${notice.images} immagini)` : '';
     const lines = [
-      `🔎 Instagram: scoperta finita su ${notice.accounts} account. ` +
-        `${notice.toDownload} post da scaricare (${notice.alreadyArchived} già in archivio).`,
+      shopify
+        ? `🔎 Shopify: scoperta finita su ${notice.accounts} negozi. ` +
+          `${notice.toDownload} prodotti da scaricare${images} (${notice.alreadyArchived} già in archivio).`
+        : `🔎 Instagram: scoperta finita su ${notice.accounts} account. ` +
+          `${notice.toDownload} post da scaricare (${notice.alreadyArchived} già in archivio).`,
     ];
     if (notice.toDownload > 0 && notice.etaMs !== undefined) {
       lines.push(`⏱ Tempo stimato: ~${duration(notice.etaMs)}${notice.etaAt ? ` (fine verso ${notice.etaAt})` : ''}.`);
     }
     if (notice.failedAccounts.length > 0) {
-      lines.push('⚠ Account saltati in questo giro:');
+      lines.push(shopify ? '⚠ Negozi saltati in questo giro:' : '⚠ Account saltati in questo giro:');
       for (const f of notice.failedAccounts) lines.push(`• ${f.username} (${f.error})`);
     }
     await this.postSummary(this.capSummary(lines, []), []);
@@ -197,7 +215,7 @@ export class DiscordNotifier {
   async sendSummary(
     results: SourceResult[],
     notifyEmpty: boolean,
-    run: RunNotes = {},
+    run: RunNotes | RunNotes[] = {},
   ): Promise<boolean> {
     const withNew = results.filter((r) => r.newItems > 0);
     const errored = results.filter((r) => r.error);
@@ -205,7 +223,7 @@ export class DiscordNotifier {
     const recovered = results.filter((r) => r.recovered);
     const totalNew = withNew.reduce((sum, r) => sum + r.newItems, 0);
 
-    const notes = runNoteLines(run);
+    const notes = runNoteLines(Array.isArray(run) ? run : [run]);
     if (
       totalNew === 0 &&
       errored.length === 0 &&
@@ -242,8 +260,9 @@ export class DiscordNotifier {
     const tail: string[] = [];
     const failedLine = (r: SourceResult): string => {
       const n = r.failedItems ?? 0;
-      const noun = r.source === 'pinterest' ? 'pin' : 'post';
-      return `${sourceLabel(r.source)}/${r.target}: ${n} ${noun} non ${n === 1 ? 'salvato' : 'salvati'}`;
+      const noun = r.source === 'pinterest' ? 'pin' : r.source === 'shopify' ? 'prodotto' : 'post';
+      const plural = r.source === 'shopify' ? (n === 1 ? 'prodotto' : 'prodotti') : noun;
+      return `${sourceLabel(r.source)}/${r.target}: ${n} ${plural} non ${n === 1 ? 'salvato' : 'salvati'}`;
     };
     const failing = results.filter((r) => r.error || (r.failedItems ?? 0) > 0);
     if (failing.length > 0) {

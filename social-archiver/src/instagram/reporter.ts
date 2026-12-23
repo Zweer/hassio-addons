@@ -1,5 +1,11 @@
 import type { Logger } from '../log.js';
-import { type ProgressSnapshot, type ProgressTracker, formatProgress } from './progress.js';
+import {
+  INSTAGRAM_LABELS,
+  type ProgressLabels,
+  type ProgressSnapshot,
+  type ProgressTracker,
+  formatProgress,
+} from './progress.js';
 
 /** Where a snapshot goes besides the log (Home Assistant). */
 export interface SnapshotSink {
@@ -7,8 +13,8 @@ export interface SnapshotSink {
 }
 
 /**
- * Logs the progress (under `[instagram]`, per-account lines under
- * `[instagram/<account>]`) and pushes it to the sink, on a fixed interval and
+ * Logs the progress (under the source tag, per-account lines under
+ * `[<source>/<account>]`) and pushes it to the sink, on a fixed interval and
  * on demand. A failing sink never stops the run.
  */
 export class ProgressReporter {
@@ -20,6 +26,7 @@ export class ProgressReporter {
     private readonly intervalMs: number,
     private readonly sink?: SnapshotSink,
     private readonly now: () => Date = () => new Date(),
+    private readonly labels: ProgressLabels = INSTAGRAM_LABELS,
   ) {}
 
   start(): void {
@@ -28,7 +35,7 @@ export class ProgressReporter {
 
   /** Log the progress lines and publish the snapshot. */
   async report(): Promise<void> {
-    for (const line of formatProgress(this.tracker.snapshot(), this.now())) {
+    for (const line of formatProgress(this.tracker.snapshot(), this.now(), undefined, this.labels)) {
       (line.account ? this.log.child(line.account) : this.log).info(line.text);
     }
     await this.publish();

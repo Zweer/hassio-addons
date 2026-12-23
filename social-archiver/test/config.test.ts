@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, type SourceName, applySourceFlags, loadConfig } from '../src/config.js';
 
@@ -110,8 +113,12 @@ describe('migration flags', () => {
 
 describe('loadConfig SA_SOURCES', () => {
   it('defaults to all sources when unset or empty', () => {
-    expect(loadConfig({}, []).sources).toEqual(['instagram', 'pinterest']);
-    expect(loadConfig({ SA_SOURCES: ' , ' }, []).sources).toEqual(['instagram', 'pinterest']);
+    expect(loadConfig({}, []).sources).toEqual(['instagram', 'pinterest', 'shopify']);
+    expect(loadConfig({ SA_SOURCES: ' , ' }, []).sources).toEqual([
+      'instagram',
+      'pinterest',
+      'shopify',
+    ]);
   });
 
   it('parses a comma-separated list (trimmed, case-insensitive, deduped, ordered)', () => {
@@ -127,12 +134,12 @@ describe('loadConfig SA_SOURCES', () => {
     for (const bad of ['tiktok', 'both', 'instagram,tiktok']) {
       expect(() => loadConfig({ SA_SOURCES: bad }, [])).toThrow(ConfigError);
     }
-    expect(() => loadConfig({ SA_SOURCES: 'tiktok' }, [])).toThrow(/tiktok.*Valid values: instagram, pinterest/);
+    expect(() => loadConfig({ SA_SOURCES: 'tiktok' }, [])).toThrow(/tiktok.*Valid values: instagram, pinterest, shopify/);
   });
 });
 
 describe('applySourceFlags', () => {
-  const all: SourceName[] = ['instagram', 'pinterest'];
+  const all: SourceName[] = ['instagram', 'pinterest', 'shopify'];
 
   it('keeps the env sources without flags', () => {
     expect(applySourceFlags(all, [])).toEqual(all);
@@ -140,22 +147,25 @@ describe('applySourceFlags', () => {
   });
 
   it('--no-X removes a source', () => {
-    expect(applySourceFlags(all, ['--no-pinterest'])).toEqual(['instagram']);
-    expect(applySourceFlags(all, ['--no-instagram'])).toEqual(['pinterest']);
+    expect(applySourceFlags(all, ['--no-pinterest'])).toEqual(['instagram', 'shopify']);
+    expect(applySourceFlags(all, ['--no-instagram'])).toEqual(['pinterest', 'shopify']);
   });
 
   it('--X selects only that source and wins over SA_SOURCES', () => {
     expect(applySourceFlags(['pinterest'], ['--instagram'])).toEqual(['instagram']);
-    expect(applySourceFlags(all, ['--instagram', '--pinterest'])).toEqual(all);
+    expect(applySourceFlags(all, ['--instagram', '--pinterest'])).toEqual(['instagram', 'pinterest']);
+    expect(applySourceFlags(all, ['--shopify'])).toEqual(['shopify']);
   });
 
   it('flags win through loadConfig', () => {
     expect(loadConfig({ SA_SOURCES: 'pinterest' }, ['--instagram']).sources).toEqual(['instagram']);
-    expect(loadConfig({}, ['--no-pinterest']).sources).toEqual(['instagram']);
+    expect(loadConfig({}, ['--no-pinterest']).sources).toEqual(['instagram', 'shopify']);
   });
 
   it('fails when no source is left', () => {
-    expect(() => applySourceFlags(all, ['--no-instagram', '--no-pinterest'])).toThrow(/No source enabled/);
+    expect(() =>
+      applySourceFlags(all, ['--no-instagram', '--no-pinterest', '--no-shopify']),
+    ).toThrow(/No source enabled/);
     expect(() => applySourceFlags(all, ['--instagram', '--no-instagram'])).toThrow(/No source enabled/);
     expect(() => applySourceFlags(['instagram'], ['--no-instagram'])).toThrow(ConfigError);
   });
@@ -163,5 +173,52 @@ describe('applySourceFlags', () => {
   it('rejects unknown flags', () => {
     expect(() => applySourceFlags(all, ['--tiktok'])).toThrow(/Unknown argument "--tiktok"/);
     expect(() => applySourceFlags(all, ['pinterest'])).toThrow(ConfigError);
+  });
+});
+
+describe('loadConfig Shopify options', () => {
+  it('has conservative defaults and no shops', () => {
+    expect(loadConfig({}, []).shopify).toEqual({ shops: [], concurrency: 4, pageDelayMs: 3000 });
+  });
+
+  it('reads shops (JSON or CSV), normalizes them and drops duplicates by host', () => {
+    const json = loadConfig(
+      { SA_SHOPIFY_SHOPS: '["https://www.zuiki.it/collections/all","zuiki.it","https://shop.example.com"]' },
+      [],
+    );
+    const csv = loadConfig({ SA_SHOPIFY_SHOPS: ' https://www.zuiki.it , https://www.zuiki.it ' }, []);
+
+    expect(json.shopify.shops).toEqual(['https://www.zuiki.it', 'https://shop.example.com']);
+    expect(csv.shopify.shops).toEqual(['https://www.zuiki.it']);
+  });
+
+  it('keeps the first spelling of a shop whose host differs only by www', () => {
+    const c = loadConfig({ SA_SHOPIFY_SHOPS: 'https://www.zuiki.it,https://zuiki.it' }, []);
+
+    expect(c.shopify.shops).toEqual(['https://www.zuiki.it']);
+  });
+
+  it('reads shops from a file, which wins over the inline list', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'sa-shops-')), 'shops.txt');
+    writeFileSync(file, '# shops\nhttps://www.zuiki.it  # the first\n\n');
+
+    const c = loadConfig({ SA_SHOPIFY_SHOPS_FILE: file, SA_SHOPIFY_SHOPS: 'https://other.example.com' }, []);
+
+    expect(c.shopify.shops).toEqual(['https://www.zuiki.it']);
+  });
+
+  it('reads overrides and clamps nonsense', () => {
+    const c = loadConfig({ SA_SHOPIFY_CONCURRENCY: '0', SA_SHOPIFY_PAGE_DELAY_MS: '-1' }, []);
+
+    expect(c.shopify).toMatchObject({ concurrency: 1, pageDelayMs: 0 });
+  });
+
+  it('fails fast on an invalid shop address', () => {
+    expect(() => loadConfig({ SA_SHOPIFY_SHOPS: 'ftp://zuiki.it' }, [])).toThrow(ConfigError);
+    expect(() => loadConfig({ SA_SHOPIFY_SHOPS: 'localhost' }, [])).toThrow(/SA_SHOPIFY_SHOPS/);
+  });
+
+  it('does not need Byparr', () => {
+    expect(() => loadConfig({ SA_SHOPIFY_SHOPS: 'https://www.zuiki.it' }, [])).not.toThrow();
   });
 });

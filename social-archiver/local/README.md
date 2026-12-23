@@ -7,8 +7,8 @@
 
 ## Why
 
-Both sources sit behind a Cloudflare managed challenge (Pixnoy post pages for
-Instagram; Pinterest for its internal search endpoint), so the archiver needs a
+Instagram and Pinterest sit behind a Cloudflare managed challenge (Pixnoy post pages for
+Instagram; Pinterest for its internal search endpoint), and so do some Shopify shops (zuiki.it), so the archiver needs a
 reachable [Byparr](https://github.com/ThePhaseless/Byparr) solver. Byparr runs a
 real stealth browser and wants about 1-1.5 GB of RAM per parallel session — an
 RPi4/4 GB running Home Assistant generally can't also host it.
@@ -98,6 +98,7 @@ cd local
 cp .env.example .env                 # tweak delays, Discord webhook, SA_HOST_OUTPUT
 cp accounts.txt.example accounts.txt # one public IG username per line (or empty)
 cp queries.txt.example queries.txt   # one Pinterest query per line (or empty)
+cp shops.txt.example shops.txt       # one Shopify shop URL per line (or empty)
 
 make run                             # one pass with SA_BYPARR_URL (the VPS by default)
 make run BYPARR=local                # local Byparr → one pass → whole stack exits
@@ -109,8 +110,8 @@ make run BYPARR=local                # local Byparr → one pass → whole stack
 can disagree with the zone the system really runs (it does on the VPS). Running
 `docker compose` without the Makefile falls back to UTC unless `TZ` is set.
 
-Both `accounts.txt` and `queries.txt` are bind-mounted into the container, so
-**both files must exist** even if you only use one source — leave the unused one
+`accounts.txt`, `queries.txt` and `shops.txt` are bind-mounted into the container, so
+**all three files must exist** even if you only use one source — leave the unused ones
 with just comments (empty effective list → that source is skipped).
 
 Without the `Makefile`, the equivalent raw command is:
@@ -121,15 +122,16 @@ TZ=$(timedatectl show -p Timezone --value) docker compose up --abort-on-containe
 COMPOSE_PROFILES=byparr SA_BYPARR_URL=http://byparr:8191 docker compose up --abort-on-container-exit --exit-code-from archiver
 ```
 
-To archive a single source, pass a variable (`make` would swallow `--flags`):
-`make run NO_PINTEREST=1` (or `ONLY_INSTAGRAM=1`) runs Instagram only;
-`make run NO_INSTAGRAM=1` (or `ONLY_PINTEREST=1`) runs Pinterest only. They set
-`SA_SOURCES`, which you can also put in `.env` as a comma-separated list
-(`instagram,pinterest`, `instagram` or `pinterest`; empty = all; unknown names
-are rejected at startup). Other handy `make` targets: `make down` (stop and remove the stack, local Byparr included), `make logs`
+To archive some sources only, pass variables (`make` would swallow `--flags`):
+`make run ONLY_SHOPIFY=1` (or `ONLY_INSTAGRAM=1`, `ONLY_PINTEREST=1`) runs just
+that source; `make run NO_PINTEREST=1` (or `NO_INSTAGRAM=1`, `NO_SHOPIFY=1`)
+runs all the others. The `ONLY_` variables can be combined, and so can the `NO_`
+ones. They set `SA_SOURCES`, which you can also put in `.env` as a
+comma-separated list (`instagram`, `pinterest`, `shopify`; empty = all; unknown
+names are rejected at startup). Other handy `make` targets: `make down` (stop and remove the stack, local Byparr included), `make logs`
 (follow logs), `make build` (rebuild the archiver image without running).
 
-`accounts.txt`, `queries.txt`, `.env`, and `archive/` are gitignored.
+`accounts.txt`, `queries.txt`, `shops.txt`, `.env`, and `archive/` are gitignored.
 
 ## Sources
 
@@ -145,6 +147,14 @@ are rejected at startup). Other handy `make` targets: `make down` (stop and remo
   `make run MIGRATE=dry-run` lists the old StoryNavigation folders that would
   be deleted once an account is complete; `make run MIGRATE=delete` deletes
   them.
+- **Shopify** — one shop URL per line in `shops.txt` (e.g. `https://www.zuiki.it`).
+  Every product image of the shop is archived under `shopify/<shop>/`, each
+  product once; a replaced image keeps both versions. The first pass downloads
+  the whole catalog (zuiki.it: about 24,000 images, 2.3 GB, around 20 minutes),
+  later ones only what is new. A shop behind Cloudflare needs `SA_BYPARR_URL`
+  (asked once per shop and pass). `SA_SHOPIFY_CONCURRENCY` (default 4) and
+  `SA_SHOPIFY_PAGE_DELAY_MS` (default 3000) tune it. Stop it with Ctrl+C and
+  `make run` again to resume.
 - **Pinterest** — one search query per line in `queries.txt`. Traversal is
   controlled by `SA_PINTEREST_DEPTH` (1 = seeds only), `SA_PINTEREST_MAX_IMAGES`
   (pins per query) and the required `SA_PINTEREST_MAX_QUERIES` (total cap).

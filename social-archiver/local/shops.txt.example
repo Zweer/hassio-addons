@@ -1,0 +1,7 @@
+# One Shopify shop address per line (the shop's public site).
+# Blank lines and everything after a '#' are ignored.
+#
+# Copy this file to shops.txt and edit it (shops.txt is gitignored).
+# Leave shops.txt empty (just comments) to skip the Shopify source.
+
+https://www.zuiki.it

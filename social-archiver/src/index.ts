@@ -10,6 +10,7 @@ import { PixnoyProvider } from './instagram/provider.js';
 import { ProgressReporter } from './instagram/reporter.js';
 import { StateStore } from './instagram/state.js';
 import { PinterestProvider } from './providers/pinterest.js';
+import { runShopifySource } from './shopify/entry.js';
 import { Storage } from './storage.js';
 import type { SourceResult } from './types.js';
 
@@ -354,11 +355,13 @@ async function main(): Promise<void> {
 
   const useInstagram = config.sources.includes('instagram');
   const usePinterest = config.sources.includes('pinterest');
+  const useShopify = config.sources.includes('shopify');
   const hasInstagram = useInstagram && config.instagram.accounts.length > 0;
   const hasPinterest = usePinterest && config.pinterest.queries.length > 0;
-  if (!hasInstagram && !hasPinterest) {
+  const hasShopify = useShopify && config.shopify.shops.length > 0;
+  if (!hasInstagram && !hasPinterest && !hasShopify) {
     runLog.warn(
-      `nothing configured for sources=${config.sources.join(',')} (no accounts, no queries): nothing to do`,
+      `nothing configured for sources=${config.sources.join(',')} (no accounts, no queries, no shops): nothing to do`,
     );
     return;
   }
@@ -381,9 +384,12 @@ async function main(): Promise<void> {
       controller.abort();
     });
   }
-  let notes: RunNotes = {};
-  if (useInstagram) notes = await runInstagram(config, storage, results, controller.signal, notifier);
+  const notes: RunNotes[] = [];
+  if (useInstagram) notes.push(await runInstagram(config, storage, results, controller.signal, notifier));
   if (usePinterest && !controller.signal.aborted) await runPinterest(config, storage, results);
+  if (useShopify && !controller.signal.aborted) {
+    notes.push(await runShopifySource(config, results, controller.signal, notifier));
+  }
 
   const totalNew = results.reduce((s, r) => s + r.newItems, 0);
   const totalFiles = results.reduce((s, r) => s + r.newMediaFiles, 0);

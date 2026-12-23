@@ -234,6 +234,16 @@ export function formatDuration(ms: number | null): string {
   return `${totalSeconds}s`;
 }
 
+/** The words of the periodic progress log, per source. */
+export interface ProgressLabels {
+  /** What is counted: `posts`, `products`. */
+  items: string;
+  /** Prefix of the current account in the global line: `@` for Instagram, nothing for a shop. */
+  at: string;
+}
+
+export const INSTAGRAM_LABELS: ProgressLabels = { items: 'posts', at: '@' };
+
 /** Lines of the periodic progress log, each with the account it is about (or none). */
 export interface ProgressLine {
   account?: string;
@@ -248,13 +258,14 @@ export function formatProgress(
   snapshot: ProgressSnapshot,
   now: Date = new Date(),
   timeZone?: string,
+  labels: ProgressLabels = INSTAGRAM_LABELS,
 ): ProgressLine[] {
   const lines: ProgressLine[] = [];
   if (snapshot.phase === 'discovering') {
     for (const a of snapshot.accounts) {
       if (a.discoveryDone || a.error !== undefined) continue;
       const estimate = a.estimatedTotal ? ` (~${a.estimatedTotal} at the last discovery)` : '';
-      lines.push({ account: a.username, text: `discovery: ${a.discovered} posts so far${estimate}` });
+      lines.push({ account: a.username, text: `discovery: ${a.discovered} ${labels.items} so far${estimate}` });
     }
     return lines;
   }
@@ -274,7 +285,7 @@ export function formatProgress(
     text:
       `progress ${snapshot.percent}% · ${snapshot.done}/${snapshot.total}` +
       `${snapshot.failed ? ` · ${snapshot.failed} failed` : ''} · ${eta}` +
-      `${snapshot.currentAccount ? ` · now @${snapshot.currentAccount}` : ''}`,
+      `${snapshot.currentAccount ? ` · now ${labels.at}${snapshot.currentAccount}` : ''}`,
   });
   return lines;
 }

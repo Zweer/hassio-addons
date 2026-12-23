@@ -1,0 +1,736 @@
+{
+ "products": [
+  {
+   "id": 10466659402075,
+   "title": "Abito in raso",
+   "handle": "z6026ab-abito-in-raso",
+   "body_html": "Abito lungo in raso con scollo morbido e spalline sottili.<div><br></div><div>La modella indossa la taglia IT S</div><div>L' altezza della modella è 173 cm</div><div><br></div><div>Composizione: 100%Poliestere<br><div><br></div>\n<div><br></div>\n</div>",
+   "published_at": "2026-12-23T14:09:56+01:00",
+   "created_at": "2026-05-05T16:59:22+02:00",
+   "updated_at": "2026-12-23T20:14:36+01:00",
+   "vendor": "Zuiki",
+   "product_type": "Abito",
+   "tags": [
+    "abitidonnape26",
+    "abito",
+    "Anno_2026",
+    "Categoria_Abbigliamento",
+    "Colore_Bianco",
+    "Colore_Blue",
+    "Colore_Fango",
+    "Colore_Moro",
+    "Colore_Nero",
+    "Composizione_100%Poliestere",
+    "ComposizioneL_100%Poliestere",
+    "donnape26",
+    "Marchio_Zuiki",
+    "prezzo scontato",
+    "raso",
+    "Reparto_pronto",
+    "Settore_Donna",
+    "Stagione_estate",
+    "StagioneAnno_estate-2026",
+    "Taglia_L",
+    "Taglia_M",
+    "Taglia_S",
+    "TipoArticolo_Abito",
+    "Variante_DRESS"
+   ],
+   "variants": [
+    {
+     "id": 52919181836635,
+     "title": "Nero / S",
+     "option1": "Nero",
+     "option2": "S",
+     "option3": null,
+     "sku": "Z6026AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 72263457669467,
+      "product_id": 10466659402075,
+      "position": 1,
+      "created_at": "2026-05-05T16:59:34+02:00",
+      "updated_at": "2026-05-06T04:35:54+02:00",
+      "alt": "Nero",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/181239-Abito-in-raso--Abito-in-raso.jpg?v=1778034954",
+      "variant_ids": [
+       52919181836635,
+       52919181869403,
+       52919181902171
+      ]
+     },
+     "available": false,
+     "price": "9.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 1,
+     "product_id": 10466659402075,
+     "created_at": "2026-05-05T16:59:22+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 52919181869403,
+     "title": "Nero / M",
+     "option1": "Nero",
+     "option2": "M",
+     "option3": null,
+     "sku": "Z6026AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 72263457669467,
+      "product_id": 10466659402075,
+      "position": 1,
+      "created_at": "2026-05-05T16:59:34+02:00",
+      "updated_at": "2026-05-06T04:35:54+02:00",
+      "alt": "Nero",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/181239-Abito-in-raso--Abito-in-raso.jpg?v=1778034954",
+      "variant_ids": [
+       52919181836635,
+       52919181869403,
+       52919181902171
+      ]
+     },
+     "available": false,
+     "price": "9.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 2,
+     "product_id": 10466659402075,
+     "created_at": "2026-05-05T16:59:22+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 52919181902171,
+     "title": "Nero / L",
+     "option1": "Nero",
+     "option2": "L",
+     "option3": null,
+     "sku": "Z6026AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 72263457669467,
+      "product_id": 10466659402075,
+      "position": 1,
+      "created_at": "2026-05-05T16:59:34+02:00",
+      "updated_at": "2026-05-06T04:35:54+02:00",
+      "alt": "Nero",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/181239-Abito-in-raso--Abito-in-raso.jpg?v=1778034954",
+      "variant_ids": [
+       52919181836635,
+       52919181869403,
+       52919181902171
+      ]
+     },
+     "available": false,
+     "price": "9.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 3,
+     "product_id": 10466659402075,
+     "created_at": "2026-05-05T16:59:22+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 52919181934939,
+     "title": "Fango / S",
+     "option1": "Fango",
+     "option2": "S",
+     "option3": null,
+     "sku": "Z6026AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": false,
+     "price": "9.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 4,
+     "product_id": 10466659402075,
+     "created_at": "2026-05-05T16:59:22+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 72263457669467,
+     "created_at": "2026-05-05T16:59:34+02:00",
+     "position": 1,
+     "updated_at": "2026-05-06T04:35:54+02:00",
+     "product_id": 10466659402075,
+     "variant_ids": [
+      52919181836635,
+      52919181869403,
+      52919181902171
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/181239-Abito-in-raso--Abito-in-raso.jpg?v=1778034954",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 72263457800539,
+     "created_at": "2026-05-05T16:59:38+02:00",
+     "position": 2,
+     "updated_at": "2026-05-06T04:35:55+02:00",
+     "product_id": 10466659402075,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/181240-Abito-in-raso--Abito-in-raso.jpg?v=1778034955",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 72263457997147,
+     "created_at": "2026-05-05T16:59:42+02:00",
+     "position": 3,
+     "updated_at": "2026-05-06T04:35:56+02:00",
+     "product_id": 10466659402075,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/181241-Abito-in-raso--Abito-in-raso.jpg?v=1778034956",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 72263458357595,
+     "created_at": "2026-05-05T16:59:46+02:00",
+     "position": 4,
+     "updated_at": "2026-05-06T04:35:57+02:00",
+     "product_id": 10466659402075,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/181242-Abito-in-raso--Abito-in-raso.jpg?v=1778034957",
+     "width": 992,
+     "height": 1150
+    }
+   ],
+   "options": [
+    {
+     "name": "Colore",
+     "position": 1,
+     "values": [
+      "Nero",
+      "Fango",
+      "Moro",
+      "Bianco",
+      "Blue"
+     ]
+    },
+    {
+     "name": "Taglia",
+     "position": 2,
+     "values": [
+      "S",
+      "M",
+      "L"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10395796078939,
+   "title": "Abito Midi Aderente",
+   "handle": "b6e214ab-abito-midi-aderente",
+   "body_html": "<p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">Abito midi aderente senza maniche con girocollo alto e vestibilità fasciante. Presenta uno spacco laterale che aggiunge movimento al capo. Il taglio essenziale e pulito lo rende versatile per diverse occasioni.</span></p><p class=\"p2\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255); min-height: 12px;'><span class=\"s1\" style=\"font-kerning: none;\"></span><br></p><p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">La modella indossa la taglia IT S</span></p><p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">L'altezza della modella è 180 cm</span></p><p class=\"p2\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255); min-height: 12px;'><span class=\"s1\" style=\"font-kerning: none;\"></span><br></p><p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">Composizione: 95%cotone 5%elastan</span></p>\n <p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">L'Abito  Midi Aderente Zuiki rappresenta l'essenza dell'eleganza contemporanea, perfetto per la donna che ama lo stile sofisticato e la vestibilità impeccabile. Questo abito midi senza maniche si distingue per il girocollo alto che dona carattere e raffinatezza al look, mentre la silhouette fasciante esalta la figura femminile con classe.</span></p><p class=\"p2\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255); min-height: 12px;'><span class=\"s1\" style=\"font-kerning: none;\"></span><br></p><p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">Il taglio essenziale e pulito rende questo tubino un capo versatile e intramontabile, ideale per molteplici occasioni. Lo spacco laterale aggiunge un tocco di movimento e femminilità, rendendo ogni passo elegante e sicuro. La vestibilità aderente celebra le curve naturali senza rinunciare al comfort.</span></p><p class=\"p2\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255); min-height: 12px;'><span class=\"s1\" style=\"font-kerning: none;\"></span><br></p><p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">Perfetto per l'ufficio abbinato a blazer strutturato e scarpe con tacco, si trasforma facilmente in un outfit da sera con giacca elegante e accessori ricercati. Durante i mesi più freschi, può essere indossato sotto cappotti lunghi o cardigan oversize per un look stratificato e moderno.</span></p><p class=\"p2\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255); min-height: 12px;'><span class=\"s1\" style=\"font-kerning: none;\"></span><br></p><p class=\"p1\" style='margin: 0px; font-variant-numeric: normal; font-variant-east-asian: normal; font-variant-alternates: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; font-size: 10px; line-height: normal; font-family: \"Helvetica Neue\"; -webkit-text-stroke-color: rgb(255, 255, 255);'><span class=\"s1\" style=\"font-kerning: none;\">Questo abito tubino Zuiki è la scelta ideale per aperitivi, cene eleganti, eventi aziendali e occasioni speciali dove si desidera apparire impeccabili. La sua versatilità lo rende un investimento prezioso per il guardaroba di ogni donna che apprezza lo stile senza tempo e la qualità italiana.</span></p>",
+   "published_at": "2026-12-23T14:02:14+01:00",
+   "created_at": "2026-03-20T10:16:20+01:00",
+   "updated_at": "2026-12-23T20:14:36+01:00",
+   "vendor": "Zuiki",
+   "product_type": "Abito",
+   "tags": [
+    "210126donnape26",
+    "abbigliamentodonnape26",
+    "abitidonnape26",
+    "abitimididonnape26",
+    "abito",
+    "aderente",
+    "Anno_2026",
+    "Categoria_Abbigliamento",
+    "Colore_Beige",
+    "Colore_Cioccolato",
+    "Colore_Nero",
+    "Colore_Oliva",
+    "Composizione_95%cotone 5%elastan",
+    "ComposizioneL_95%cotone 5%elastan",
+    "donnape26",
+    "Marchio_Zuiki",
+    "midi",
+    "prezzo scontato",
+    "Qualita_Cotone elastomero",
+    "Reparto_programmato",
+    "Settore_Donna",
+    "Stagione_primavera",
+    "StagioneAnno_primavera-2026",
+    "Taglia_L",
+    "Taglia_M",
+    "Taglia_S",
+    "Taglia_XL",
+    "TipoArticolo_Abito",
+    "tubino",
+    "Variante_DRESS"
+   ],
+   "variants": [
+    {
+     "id": 52629908521307,
+     "title": "Cioccolato / S",
+     "option1": "Cioccolato",
+     "option2": "S",
+     "option3": null,
+     "sku": "B6E214AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71181907558747,
+      "product_id": 10395796078939,
+      "position": 1,
+      "created_at": "2026-03-20T10:16:34+01:00",
+      "updated_at": "2026-03-21T04:16:17+01:00",
+      "alt": "Cioccolato",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177430-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062977",
+      "variant_ids": [
+       52629908521307,
+       52629908554075,
+       52629908586843,
+       52629908619611
+      ]
+     },
+     "available": false,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "10.95",
+     "position": 1,
+     "product_id": 10395796078939,
+     "created_at": "2026-03-20T10:16:20+01:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 52629908554075,
+     "title": "Cioccolato / M",
+     "option1": "Cioccolato",
+     "option2": "M",
+     "option3": null,
+     "sku": "B6E214AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71181907558747,
+      "product_id": 10395796078939,
+      "position": 1,
+      "created_at": "2026-03-20T10:16:34+01:00",
+      "updated_at": "2026-03-21T04:16:17+01:00",
+      "alt": "Cioccolato",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177430-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062977",
+      "variant_ids": [
+       52629908521307,
+       52629908554075,
+       52629908586843,
+       52629908619611
+      ]
+     },
+     "available": false,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "10.95",
+     "position": 2,
+     "product_id": 10395796078939,
+     "created_at": "2026-03-20T10:16:20+01:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 52629908586843,
+     "title": "Cioccolato / L",
+     "option1": "Cioccolato",
+     "option2": "L",
+     "option3": null,
+     "sku": "B6E214AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71181907558747,
+      "product_id": 10395796078939,
+      "position": 1,
+      "created_at": "2026-03-20T10:16:34+01:00",
+      "updated_at": "2026-03-21T04:16:17+01:00",
+      "alt": "Cioccolato",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177430-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062977",
+      "variant_ids": [
+       52629908521307,
+       52629908554075,
+       52629908586843,
+       52629908619611
+      ]
+     },
+     "available": false,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "10.95",
+     "position": 3,
+     "product_id": 10395796078939,
+     "created_at": "2026-03-20T10:16:20+01:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 52629908619611,
+     "title": "Cioccolato / XL",
+     "option1": "Cioccolato",
+     "option2": "XL",
+     "option3": null,
+     "sku": "B6E214AB",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71181907558747,
+      "product_id": 10395796078939,
+      "position": 1,
+      "created_at": "2026-03-20T10:16:34+01:00",
+      "updated_at": "2026-03-21T04:16:17+01:00",
+      "alt": "Cioccolato",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177430-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062977",
+      "variant_ids": [
+       52629908521307,
+       52629908554075,
+       52629908586843,
+       52629908619611
+      ]
+     },
+     "available": false,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "10.95",
+     "position": 4,
+     "product_id": 10395796078939,
+     "created_at": "2026-03-20T10:16:20+01:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 71181907558747,
+     "created_at": "2026-03-20T10:16:34+01:00",
+     "position": 1,
+     "updated_at": "2026-03-21T04:16:17+01:00",
+     "product_id": 10395796078939,
+     "variant_ids": [
+      52629908521307,
+      52629908554075,
+      52629908586843,
+      52629908619611
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177430-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062977",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 71181913784667,
+     "created_at": "2026-03-20T10:16:40+01:00",
+     "position": 2,
+     "updated_at": "2026-03-21T04:16:18+01:00",
+     "product_id": 10395796078939,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177433-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062978",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 71181921419611,
+     "created_at": "2026-03-20T10:16:46+01:00",
+     "position": 3,
+     "updated_at": "2026-03-21T04:16:20+01:00",
+     "product_id": 10395796078939,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177432-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062980",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 71181928038747,
+     "created_at": "2026-03-20T10:16:53+01:00",
+     "position": 4,
+     "updated_at": "2026-03-21T04:16:21+01:00",
+     "product_id": 10395796078939,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/177431-Abito-Midi-Aderente-Abito-Midi-Aderente.jpg?v=1774062981",
+     "width": 992,
+     "height": 1150
+    }
+   ],
+   "options": [
+    {
+     "name": "Colore",
+     "position": 1,
+     "values": [
+      "Cioccolato",
+      "Nero",
+      "Oliva",
+      "Beige"
+     ]
+    },
+    {
+     "name": "Taglia",
+     "position": 2,
+     "values": [
+      "S",
+      "M",
+      "L",
+      "XL"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10108800598363,
+   "title": "Maglia lurex",
+   "handle": "z5a260ma-maglia-lurex",
+   "body_html": "ZUIKI FASHION<div><br></div><div>Maglia lurex in viscosa a costine, modello comfy a mezzo collo.</div><div><br></div><div>La modella indossa la taglia IT S/M</div><div>L' altezza della modella è 173 cm</div><div><br></div><div>Composizione: 50%viscosa 25%nylon 22%poliestere 3%lure</div>",
+   "published_at": "2026-12-15T11:06:05+01:00",
+   "created_at": "2025-09-24T17:26:46+02:00",
+   "updated_at": "2026-12-23T20:14:36+01:00",
+   "vendor": "Zuiki",
+   "product_type": "Maglia",
+   "tags": [
+    "40925donna",
+    "Anno_2025",
+    "Categoria_Abbigliamento",
+    "Colore_Nero",
+    "Colore_Panna",
+    "Colore_Safari",
+    "Colore_Tortora",
+    "Composizione_50%viscosa 25%nylon 22%poliestere 3%lure",
+    "ComposizioneL_50%viscosa 25%nylon 22%poliestere 3%lure",
+    "lurex",
+    "maglia",
+    "maglieriadonna",
+    "Marchio_Zuiki",
+    "prezzo scontato",
+    "Qualita_acrilico poliestere nylon",
+    "Reparto_programmato",
+    "Settore_Donna",
+    "Stagione_Inverno",
+    "StagioneAnno_Inverno-2025",
+    "Taglia_L/XL",
+    "Taglia_S/M",
+    "TipoArticolo_Maglia",
+    "Variante_top"
+   ],
+   "variants": [
+    {
+     "id": 51397798723931,
+     "title": "Tortora / S/M",
+     "option1": "Tortora",
+     "option2": "S/M",
+     "option3": null,
+     "sku": "Z5A260MA",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71271313015131,
+      "product_id": 10108800598363,
+      "position": 1,
+      "created_at": "2026-03-24T07:50:13+01:00",
+      "updated_at": "2026-03-24T20:20:34+01:00",
+      "alt": "Tortora",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/166176-Maglia-lurex-Maglia-lurex_53cf34e5-5ca2-4b15-8e69-47b9ba7b9839.jpg?v=1774380034",
+      "variant_ids": [
+       51397798723931,
+       51397798756699
+      ]
+     },
+     "available": false,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 1,
+     "product_id": 10108800598363,
+     "created_at": "2025-09-24T17:26:46+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 51397798756699,
+     "title": "Tortora / L/XL",
+     "option1": "Tortora",
+     "option2": "L/XL",
+     "option3": null,
+     "sku": "Z5A260MA",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71271313015131,
+      "product_id": 10108800598363,
+      "position": 1,
+      "created_at": "2026-03-24T07:50:13+01:00",
+      "updated_at": "2026-03-24T20:20:34+01:00",
+      "alt": "Tortora",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/166176-Maglia-lurex-Maglia-lurex_53cf34e5-5ca2-4b15-8e69-47b9ba7b9839.jpg?v=1774380034",
+      "variant_ids": [
+       51397798723931,
+       51397798756699
+      ]
+     },
+     "available": false,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 2,
+     "product_id": 10108800598363,
+     "created_at": "2025-09-24T17:26:46+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 51556170695003,
+     "title": "Nero / S/M",
+     "option1": "Nero",
+     "option2": "S/M",
+     "option3": null,
+     "sku": "Z5A260MA",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71271316816219,
+      "product_id": 10108800598363,
+      "position": 4,
+      "created_at": "2026-03-24T07:50:29+01:00",
+      "updated_at": "2026-03-24T20:20:37+01:00",
+      "alt": "Nero",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/167671-Maglia-lurex-Maglia-lurex.jpg?v=1774380037",
+      "variant_ids": [
+       51556170695003,
+       51556170727771
+      ]
+     },
+     "available": true,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 3,
+     "product_id": 10108800598363,
+     "created_at": "2025-10-17T16:51:09+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    },
+    {
+     "id": 51556170727771,
+     "title": "Nero / L/XL",
+     "option1": "Nero",
+     "option2": "L/XL",
+     "option3": null,
+     "sku": "Z5A260MA",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 71271316816219,
+      "product_id": 10108800598363,
+      "position": 4,
+      "created_at": "2026-03-24T07:50:29+01:00",
+      "updated_at": "2026-03-24T20:20:37+01:00",
+      "alt": "Nero",
+      "width": 992,
+      "height": 1150,
+      "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/167671-Maglia-lurex-Maglia-lurex.jpg?v=1774380037",
+      "variant_ids": [
+       51556170695003,
+       51556170727771
+      ]
+     },
+     "available": true,
+     "price": "5.95",
+     "grams": 0,
+     "compare_at_price": "19.95",
+     "position": 4,
+     "product_id": 10108800598363,
+     "created_at": "2025-10-17T16:51:09+02:00",
+     "updated_at": "2026-12-23T20:14:36+01:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 71271313015131,
+     "created_at": "2026-03-24T07:50:13+01:00",
+     "position": 1,
+     "updated_at": "2026-03-24T20:20:34+01:00",
+     "product_id": 10108800598363,
+     "variant_ids": [
+      51397798723931,
+      51397798756699
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/166176-Maglia-lurex-Maglia-lurex_53cf34e5-5ca2-4b15-8e69-47b9ba7b9839.jpg?v=1774380034",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 71271314358619,
+     "created_at": "2026-03-24T07:50:18+01:00",
+     "position": 2,
+     "updated_at": "2026-03-24T20:20:35+01:00",
+     "product_id": 10108800598363,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/166177-Maglia-lurex-Maglia-lurex.jpg?v=1774380035",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 71271315538267,
+     "created_at": "2026-03-24T07:50:24+01:00",
+     "position": 3,
+     "updated_at": "2026-03-24T20:20:37+01:00",
+     "product_id": 10108800598363,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/166179-Maglia-lurex-Maglia-lurex.jpg?v=1774380037",
+     "width": 992,
+     "height": 1150
+    },
+    {
+     "id": 71271316816219,
+     "created_at": "2026-03-24T07:50:29+01:00",
+     "position": 4,
+     "updated_at": "2026-03-24T20:20:37+01:00",
+     "product_id": 10108800598363,
+     "variant_ids": [
+      51556170695003,
+      51556170727771
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0624/0642/6862/files/167671-Maglia-lurex-Maglia-lurex.jpg?v=1774380037",
+     "width": 992,
+     "height": 1150
+    }
+   ],
+   "options": [
+    {
+     "name": "Colore",
+     "position": 1,
+     "values": [
+      "Tortora",
+      "Nero",
+      "Panna",
+      "Safari"
+     ]
+    },
+    {
+     "name": "Taglia",
+     "position": 2,
+     "values": [
+      "S/M",
+      "L/XL"
+     ]
+    }
+   ]
+  }
+ ]
+}

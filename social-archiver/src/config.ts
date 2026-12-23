@@ -6,6 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { getLogger, type LogLevel, parseLogLevel } from './log.js';
+import { normalizeShopUrl, shopKey } from './shopify/shop.js';
 
 const log = getLogger('config');
 
@@ -47,8 +48,18 @@ export interface PinterestConfig {
   maxQueries: number;
 }
 
+/** Shopify source: the shops whose product images are archived. */
+export interface ShopifyConfig {
+  /** Shop origins, e.g. `https://www.zuiki.it` (deduplicated by host name). */
+  shops: string[];
+  /** Parallel products downloaded from the CDN (images of one product are sequential). */
+  concurrency: number;
+  /** Pause (ms) between two pages of a shop's catalog. */
+  pageDelayMs: number;
+}
+
 /** Every source the archiver knows, in run order. */
-export const ALL_SOURCES = ['instagram', 'pinterest'] as const;
+export const ALL_SOURCES = ['instagram', 'pinterest', 'shopify'] as const;
 export type SourceName = (typeof ALL_SOURCES)[number];
 
 export interface Config {
@@ -56,6 +67,7 @@ export interface Config {
   sources: SourceName[];
   instagram: InstagramConfig;
   pinterest: PinterestConfig;
+  shopify: ShopifyConfig;
   /** Optional Discord webhook for summaries. */
   discordWebhookUrl?: string;
   /** Delay between requests/downloads, to be gentle on the source (ms). */
@@ -68,7 +80,8 @@ export interface Config {
   maxDownloadBytes?: number;
   /**
    * Byparr (FlareSolverr-compatible) base URL used to clear Cloudflare
-   * challenges (Pixnoy post pages + Pinterest). Required for Instagram.
+   * challenges (Pixnoy post pages + Pinterest, and shops behind Cloudflare).
+   * Required for Instagram; optional for Shopify (only a shop that challenges needs it).
    */
   byparrUrl?: string;
   /**
@@ -161,6 +174,25 @@ function resolveList(
     }
   }
   return parseList(env[inlineVar]);
+}
+
+/**
+ * Parse the configured shop addresses: normalized to their origin, one entry
+ * per shop (the first spelling wins). An invalid address fails fast.
+ */
+function parseShops(entries: string[]): string[] {
+  const shops = new Map<string, string>();
+  for (const entry of entries) {
+    let origin: string;
+    try {
+      origin = normalizeShopUrl(entry);
+    } catch (err) {
+      throw new ConfigError(`SA_SHOPIFY_SHOPS: ${(err as Error).message}.`);
+    }
+    const key = shopKey(origin);
+    if (!shops.has(key)) shops.set(key, origin);
+  }
+  return [...shops.values()];
 }
 
 const VALID_SOURCES = ALL_SOURCES.join(', ');
@@ -264,6 +296,8 @@ export function loadConfig(
   const accounts = resolveList(env, 'SA_INSTAGRAM_ACCOUNTS_FILE', 'SA_INSTAGRAM_ACCOUNTS');
   const queries = resolveList(env, 'SA_PINTEREST_QUERIES_FILE', 'SA_PINTEREST_QUERIES');
 
+  const shops = parseShops(resolveList(env, 'SA_SHOPIFY_SHOPS_FILE', 'SA_SHOPIFY_SHOPS'));
+
   const depth = parseInt10(env.SA_PINTEREST_DEPTH, 1);
   // depth=0 is NOT "unlimited" — it is a configuration error. Fail fast.
   if (depth === 0) {
@@ -302,6 +336,11 @@ export function loadConfig(
       depth,
       maxImages: parseInt10(env.SA_PINTEREST_MAX_IMAGES, 50),
       maxQueries,
+    },
+    shopify: {
+      shops,
+      concurrency: Math.max(1, parseInt10(env.SA_SHOPIFY_CONCURRENCY, 4)),
+      pageDelayMs: Math.max(0, parseInt10(env.SA_SHOPIFY_PAGE_DELAY_MS, 3000)),
     },
     requestDelayMs: parseInt10(env.SA_REQUEST_DELAY_MS, 1500),
     notifyEmpty: parseBool(env.SA_NOTIFY_EMPTY, false),

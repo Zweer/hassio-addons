@@ -48,3 +48,26 @@ describe('ProgressReporter', () => {
     await expect(reporter.stop()).resolves.toBeUndefined();
   });
 });
+
+describe('ProgressReporter labels', () => {
+  it('logs with the labels of the source', async () => {
+    const tracker = new ProgressTracker({ now: Date.now });
+    tracker.setPhase('downloading');
+    tracker.plan('zuiki.it', 10, 0);
+    tracker.setCurrentAccount('zuiki.it');
+    const { log, text } = memoryLogger();
+    const reporter = new ProgressReporter(
+      tracker,
+      log.child('shopify'),
+      60_000,
+      undefined,
+      undefined,
+      { items: 'products', at: '' },
+    );
+
+    await reporter.report();
+
+    expect(text()).toContain('[shopify] progress 0% · 0/10 · ETA ? · now zuiki.it');
+    expect(text()).toContain('[shopify/zuiki.it] 0/10 (0%)');
+  });
+});

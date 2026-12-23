@@ -10,17 +10,25 @@ RUN_FLAGS := --abort-on-container-exit --exit-code-from archiver
 .DEFAULT_GOAL := run
 
 # Source selection. `make` eats `--options`, so use variables instead:
-#   make run NO_PINTEREST=1     (or ONLY_INSTAGRAM=1)  -> Instagram only
-#   make run NO_INSTAGRAM=1     (or ONLY_PINTEREST=1)  -> Pinterest only
-# Both selecting at once is an error. Maps to SA_SOURCES (unset = whatever
-# `.env` says, default all). Equivalent to the archiver's --instagram /
-# --pinterest / --no-* flags.
-PICK_INSTAGRAM := $(or $(ONLY_INSTAGRAM),$(NO_PINTEREST))
-PICK_PINTEREST := $(or $(ONLY_PINTEREST),$(NO_INSTAGRAM))
-ifneq ($(and $(PICK_INSTAGRAM),$(PICK_PINTEREST)),)
-$(error Conflicting source variables: both sources are excluded/selected away)
+#   make run ONLY_INSTAGRAM=1   (or ONLY_PINTEREST=1, ONLY_SHOPIFY=1)  -> just that source
+#   make run NO_PINTEREST=1     (or NO_INSTAGRAM=1, NO_SHOPIFY=1)       -> all but that one
+# Combine them freely (ONLY_INSTAGRAM=1 ONLY_SHOPIFY=1 runs the two); selecting
+# nothing is an error. Maps to SA_SOURCES (unset = whatever `.env` says,
+# default all). Equivalent to the archiver's --instagram / --pinterest /
+# --shopify / --no-* flags.
+ALL_SOURCES := instagram pinterest shopify
+ONLY := $(strip $(if $(ONLY_INSTAGRAM),instagram) $(if $(ONLY_PINTEREST),pinterest) $(if $(ONLY_SHOPIFY),shopify))
+EXCLUDED := $(strip $(if $(NO_INSTAGRAM),instagram) $(if $(NO_PINTEREST),pinterest) $(if $(NO_SHOPIFY),shopify))
+PICKED := $(filter-out $(EXCLUDED),$(or $(ONLY),$(ALL_SOURCES)))
+ifneq ($(ONLY)$(EXCLUDED),)
+ifeq ($(PICKED),)
+$(error Conflicting source variables: no source left to run)
 endif
-SOURCES_ENV := $(if $(PICK_INSTAGRAM),SA_SOURCES=instagram )$(if $(PICK_PINTEREST),SA_SOURCES=pinterest )
+endif
+EMPTY :=
+SPACE := $(EMPTY) $(EMPTY)
+COMMA := ,
+SOURCES_ENV := $(if $(ONLY)$(EXCLUDED),SA_SOURCES=$(subst $(SPACE),$(COMMA),$(PICKED)) )
 
 # Legacy StoryNavigation folders: `make run MIGRATE=dry-run` lists what would be
 # deleted, `make run MIGRATE=delete` deletes it. Per account, only once that

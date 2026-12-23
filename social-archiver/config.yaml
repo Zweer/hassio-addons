@@ -3,10 +3,11 @@ version: 0.3.0
 slug: social-archiver
 description: >-
   Multi-source media archiver. Archives the full history of public Instagram
-  profiles (via the Pixnoy mirror) and Pinterest search results to /share. Runs
-  one pass per invocation (the first Instagram pass can take hours): trigger it
-  once a day from a HA automation. Reports progress to Home Assistant over MQTT
-  and sends a Discord summary of what was downloaded.
+  profiles (via the Pixnoy mirror), Pinterest search results and the product
+  images of Shopify shops to /share. Runs one pass per invocation (the first
+  Instagram or Shopify pass can take hours): trigger it once a day from a HA
+  automation. Reports progress to Home Assistant over MQTT and sends a Discord
+  summary of what was downloaded.
 url: https://github.com/Zweer/hassio-addons
 arch:
   - aarch64
@@ -33,6 +34,10 @@ options:
     depth: 1
     max_images: 50
     max_queries: 20
+  shopify:
+    shops: []
+    concurrency: 4
+    page_delay_ms: 3000
   request_delay_ms: 1500
   notify_empty: false
   progress_interval_seconds: 60
@@ -54,6 +59,11 @@ schema:
     depth: int(1,10)
     max_images: int(1,500)
     max_queries: int(1,1000)
+  shopify:
+    shops:
+      - url
+    concurrency: int(1,10)
+    page_delay_ms: int(0,60000)
   discord_webhook_url: url?
   request_delay_ms: int(0,60000)
   notify_empty: bool
@@ -64,7 +74,7 @@ schema:
   progress_interval_seconds: int(5,3600)
   log_level: list(debug|info|warning|error)
   sources:
-    - list(instagram|pinterest)
+    - list(instagram|pinterest|shopify)
 environment: {}
 stage: experimental
 image: ghcr.io/zweer/hassio-addons/{arch}-social-archiver

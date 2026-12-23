@@ -288,3 +288,63 @@ describe('DiscordNotifier.sendSummary run notes', () => {
     expect(await new DiscordNotifier(WEBHOOK).sendSummary([], false)).toBe(false);
   });
 });
+
+describe('DiscordNotifier with the Shopify source', () => {
+  it('sends the discovery with products, images and the estimate', async () => {
+    const { contents } = stubFetch();
+
+    await new DiscordNotifier(WEBHOOK).sendDiscovery(
+      {
+        source: 'shopify',
+        toDownload: 1677,
+        images: 21800,
+        alreadyArchived: 0,
+        accounts: 1,
+        failedAccounts: [{ username: 'broken.example.com', error: 'Cloudflare challenge' }],
+        etaMs: 2.5 * 3600_000,
+        etaAt: '2026-12-24 13:10',
+      },
+      false,
+    );
+
+    const [msg] = contents();
+    expect(msg).toContain('🔎 Shopify: scoperta finita su 1 negozi. 1677 prodotti da scaricare (21800 immagini) (0 già in archivio).');
+    expect(msg).toContain('~2h 30m (fine verso 2026-12-24 13:10)');
+    expect(msg).toContain('⚠ Negozi saltati in questo giro:');
+    expect(msg).toContain('• broken.example.com (Cloudflare challenge)');
+  });
+
+  it('lists a shop in the run summary and names its failures in Italian', async () => {
+    const { contents } = stubFetch();
+
+    await new DiscordNotifier(WEBHOOK).sendSummary(
+      [
+        result({ source: 'shopify', target: 'zuiki.it', newItems: 12, newMediaFiles: 40, failedItems: 2 }),
+        result({ source: 'shopify', target: 'one.example.com', failedItems: 1 }),
+      ],
+      false,
+    );
+
+    const [msg] = contents();
+    expect(msg).toContain('Shopify — 12:');
+    expect(msg).toContain('• zuiki.it (12)');
+    expect(msg).toContain('Shopify/zuiki.it: 2 prodotti non salvati');
+    expect(msg).toContain('Shopify/one.example.com: 1 prodotto non salvato');
+  });
+
+  it('reports the notes of Instagram and Shopify side by side', async () => {
+    const { contents } = stubFetch();
+
+    await new DiscordNotifier(WEBHOOK).sendSummary([], false, [
+      { stopReason: 'Byparr is not reachable', left: 10 },
+      { source: 'shopify', stopReason: 'the CDN refused 20 requests in a row', left: 300, stopped: true },
+    ]);
+
+    const [msg] = contents();
+    expect(msg).toContain('⛔ Instagram: download fermato in anticipo: Byparr is not reachable');
+    expect(msg).toContain('⏳ Instagram: 10 post da scaricare al prossimo giro.');
+    expect(msg).toContain('⏹ Shopify: giro interrotto (SIGTERM)');
+    expect(msg).toContain('⛔ Shopify: download fermato in anticipo: the CDN refused 20 requests in a row');
+    expect(msg).toContain('⏳ Shopify: 300 prodotti da scaricare al prossimo giro.');
+  });
+});

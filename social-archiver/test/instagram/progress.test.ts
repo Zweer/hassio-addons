@@ -224,3 +224,37 @@ describe('failed accounts and stop reason', () => {
     expect(t.snapshot()).toMatchObject({ phase: 'stopped', currentAccount: null });
   });
 });
+
+describe('formatProgress labels', () => {
+  it('speaks of products and names the shop without an @', () => {
+    const { t, clock } = tracker();
+    clock.now = Date.parse('2026-12-23T13:00:00Z');
+    t.setPhase('downloading');
+    t.plan('zuiki.it', 10, 0);
+    t.complete('zuiki.it');
+    clock.now += 60_000;
+    t.complete('zuiki.it');
+    t.setCurrentAccount('zuiki.it');
+
+    const lines = formatProgress(t.snapshot(), new Date(clock.now), 'Europe/Rome', {
+      items: 'products',
+      at: '',
+    });
+
+    expect(lines[1]?.text).toContain('· now zuiki.it');
+    expect(lines[1]?.text).not.toContain('@');
+  });
+
+  it('counts the products found while discovering', () => {
+    const { t } = tracker();
+    t.setPhase('discovering');
+    t.startDiscovery('zuiki.it', 1677);
+    t.discoveryProgress('zuiki.it', 500);
+
+    const lines = formatProgress(t.snapshot(), new Date(0), undefined, { items: 'products', at: '' });
+
+    expect(lines).toEqual([
+      { account: 'zuiki.it', text: 'discovery: 500 products so far (~1677 at the last discovery)' },
+    ]);
+  });
+});
