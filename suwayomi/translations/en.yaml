@@ -48,3 +48,8 @@ configuration:
       Optional URL of a FlareSolverr-compatible service (FlareSolverr or
       Byparr) used to solve Cloudflare challenges, e.g. http://192.168.1.10:8191.
       Leave empty to keep FlareSolverr disabled.
+  log_level:
+    name: Log Level
+    description: >-
+      Threshold of the addon's own startup lines. "debug" also turns on
+      Suwayomi's debug logs (server.debugLogsEnabled).

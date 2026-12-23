@@ -20,7 +20,12 @@ SUWAYOMI_HOME="/home/suwayomi/.local/share/Tachidesk"
 SUWAYOMI_UID=1000
 SUWAYOMI_GID=1000
 
-log() { echo "[suwayomi] $*"; }
+# Logging in the shared format (shared/log.sh in the repository):
+#   "2026-12-23 14:02:11 CET INFO  [suwayomi] Starting Suwayomi addon..."
+# Only these startup lines: Suwayomi's own (JVM) logs are untouched.
+LOG_TAG="suwayomi"
+# shellcheck source=log.sh
+. /log.sh
 
 # --- Helper: read an option from options.json --------------------------------
 # opt <jq-path> <default>
@@ -35,10 +40,10 @@ opt() {
     fi
 }
 
-log "Starting Suwayomi addon..."
+log_info "Starting Suwayomi addon..."
 
 if [ ! -f "${OPTIONS_FILE}" ]; then
-    log "WARNING: ${OPTIONS_FILE} not found, using defaults."
+    log_warn "${OPTIONS_FILE} not found, using defaults."
     echo '{}' > /tmp/options.json
     OPTIONS_FILE="/tmp/options.json"
 fi
@@ -62,7 +67,7 @@ ln -sfn "${DATA_DIR}" "${SUWAYOMI_HOME}"
 mkdir -p "${DOWNLOADS_DIR}"
 if [ -e "${DATA_DIR}/downloads" ] && [ ! -L "${DATA_DIR}/downloads" ]; then
     # Migrate any pre-existing downloads into the shared folder once.
-    log "Migrating existing downloads to ${DOWNLOADS_DIR}..."
+    log_info "Migrating existing downloads to ${DOWNLOADS_DIR}..."
     cp -an "${DATA_DIR}/downloads/." "${DOWNLOADS_DIR}/" 2>/dev/null || true
     rm -rf "${DATA_DIR}/downloads"
 fi
@@ -99,14 +104,13 @@ if [ -n "${AUTH_USERNAME_VAL}" ]; then export AUTH_USERNAME="${AUTH_USERNAME_VAL
 if [ -n "${AUTH_PASSWORD_VAL}" ]; then export AUTH_PASSWORD="${AUTH_PASSWORD_VAL}"; fi
 
 if [ "${AUTH_MODE_VAL}" != "none" ] && { [ -z "${AUTH_USERNAME_VAL}" ] || [ -z "${AUTH_PASSWORD_VAL}" ]; }; then
-    log "WARNING: auth_mode='${AUTH_MODE_VAL}' but username/password not fully set."
-    log "         Set auth_username and auth_password in the addon config,"
-    log "         or set auth_mode='none' if you only access via HA ingress."
+    log_warn "auth_mode='${AUTH_MODE_VAL}' but username/password not fully set." \
+        "Set auth_username and auth_password in the addon config," \
+        "or set auth_mode='none' if you only access via HA ingress."
 fi
 
 if [ "${AUTH_MODE_VAL}" = "basic_auth" ]; then
-    log "WARNING: auth_mode='basic_auth' is deprecated upstream."
-    log "         Consider switching to 'simple_login'."
+    log_warn "auth_mode='basic_auth' is deprecated upstream: consider switching to 'simple_login'."
 fi
 
 # Extension repos (list of URLs) -> JSON array string expected by upstream.
@@ -132,19 +136,28 @@ if [ -n "${FLARESOLVERR_URL_VAL}" ]; then
     export FLARESOLVERR_URL="${FLARESOLVERR_URL_VAL}"
 fi
 
-log "Configuration:"
-log "  auth_mode      = ${AUTH_MODE_VAL}"
-log "  web_ui_channel = ${WEB_UI_CHANNEL}"
-log "  kcef_enabled   = ${KCEF_ENABLED}"
-log "  download_cbz   = ${DOWNLOAD_AS_CBZ}"
-log "  flaresolverr   = ${FLARESOLVERR_URL_VAL:-disabled}"
-log "  data dir       = ${DATA_DIR} (-> ${SUWAYOMI_HOME})"
-log "  downloads      = ${DOWNLOADS_DIR}"
+# --- Log level ----------------------------------------------------------------
+# log_level drives these startup lines and, at "debug", Suwayomi's own debug
+# logs (server.debugLogsEnabled through the upstream DEBUG variable).
+LOG_LEVEL="$(opt '.log_level' 'info')"
+if [ "${LOG_LEVEL}" = "debug" ]; then
+    export DEBUG="true"
+fi
+
+log_step "configuration"
+log_info "  auth_mode      = ${AUTH_MODE_VAL}"
+log_info "  web_ui_channel = ${WEB_UI_CHANNEL}"
+log_info "  kcef_enabled   = ${KCEF_ENABLED}"
+log_info "  download_cbz   = ${DOWNLOAD_AS_CBZ}"
+log_info "  flaresolverr   = ${FLARESOLVERR_URL_VAL:-disabled}"
+log_info "  data dir       = ${DATA_DIR} (-> ${SUWAYOMI_HOME})"
+log_info "  downloads      = ${DOWNLOADS_DIR}"
+log_info "  log_level      = ${LOG_LEVEL}"
 
 # --- Hand off to the upstream startup script as the suwayomi user -------------
 # The upstream startup_script.sh generates server.conf from the env vars above
 # and then execs the JVM. We drop privileges to uid 1000 to match the image.
-log "Handing off to upstream Suwayomi startup script..."
+log_info "handing off to the upstream Suwayomi startup script (Suwayomi logs follow)"
 
 if command -v setpriv >/dev/null 2>&1; then
     exec setpriv --reuid="${SUWAYOMI_UID}" --regid="${SUWAYOMI_GID}" --init-groups \
@@ -154,6 +167,6 @@ elif command -v gosu >/dev/null 2>&1; then
 elif command -v su-exec >/dev/null 2>&1; then
     exec su-exec "${SUWAYOMI_UID}:${SUWAYOMI_GID}" /home/suwayomi/startup_script.sh
 else
-    log "WARNING: no privilege-drop tool found; running startup script as root."
+    log_warn "no privilege-drop tool found; running startup script as root."
     exec env HOME=/home/suwayomi /home/suwayomi/startup_script.sh
 fi
