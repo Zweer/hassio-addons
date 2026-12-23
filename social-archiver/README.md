@@ -7,6 +7,7 @@ pass per invocation — trigger it once a day from a HA automation — and sends
 Discord summary of what was downloaded. Instagram archives the latest posts of
 each account by default, or its whole history with `instagram.full_history`
 (the first pass then takes hours and reports its progress to Home Assistant).
+Shopify shops are archived too: every product image, one folder per product.
 
 > ⚠️ **Unofficial / personal use.** This addon fetches public content through
 > third-party means. All media belongs to the original authors — use for
@@ -19,11 +20,14 @@ each account by default, or its whole history with `instagram.full_history`
 | --- | --- | --- | --- |
 | `instagram` | a public username → its whole post history | [`@zweer/pixnoy-client`](https://github.com/Zweer/pixnoy-client) (Pixnoy mirror, Byparr for post pages) | ✅ working |
 | `pinterest` | a search query → its pins + related searches | Pinterest's internal `/resource/BaseSearchResource/get/` JSON endpoint via a Byparr session | ✅ working |
+| `shopify` | a shop URL → its whole catalog, every product image | [`@zweer/shopify-client`](https://github.com/Zweer/shopify-client) (public `/products.json`, Byparr once per shop, images from the CDN) | ✅ working |
 
-The whole thing is built on a **source-agnostic abstraction** (`src/types.ts`):
-a provider takes one `target` (a username or a query) and returns one
-`IngestCollection` of `IngestItem`s. The orchestration, storage and
-notification code never depend on the source.
+Instagram and Pinterest are built on a **source-agnostic abstraction**
+(`src/types.ts`): a provider takes one `target` (a username or a query) and
+returns one `IngestCollection` of `IngestItem`s. Shopify has its own pipeline
+(`src/shopify/`) because its unit is different (images that change over time),
+but it shares the progress tracker, the Home Assistant sensors, the logger and
+the Discord summary with the Instagram backlog.
 
 ## Primary usage: `local/`
 
@@ -47,6 +51,8 @@ standard addon structure, but is not the center of gravity.
   `depth`, follows Pinterest's *related searches* breadth-first, archiving each
   query's pins (images and video pins) via Pinterest's internal search endpoint,
   with a Byparr session clearing Cloudflare.
+- **Shopify:** for each configured shop, reads the whole catalog and archives the
+  images of every product, once. See [Shopify](#shopify).
 - Organizes everything under the output dir (see [Layout](#storage-layout)).
 - Skips already-downloaded items (state = the filesystem, no database).
 - Sends a **Discord webhook** summary grouped by source.
@@ -61,10 +67,13 @@ standard addon structure, but is not the center of gravity.
   pinterest/<query-slug>/query.yaml                 # text, depth, provenance, timestamp
   pinterest/<query-slug>/related_searches.yaml       # always written, any depth
   pinterest/<query-slug>/<pinid>/001.jpg|mp4 + metadata.yaml
+  shopify/<shop>/<YYYY-MM-DD>_<product-id>/<image-id>_<version>.<ext> + metadata.yaml
+  .social-archiver/shopify/state.json               # images gone from the CDN, last pace
 ```
 
 Instagram uses a per-post layout; Pinterest uses the same per-item layout
-bucketed per query. Both share: atomic
+bucketed per query; Shopify has its own per-product layout (see
+[Shopify](#shopify)). The first two share: atomic
 `.partial`-then-rename commit, zero-padded 3-digit media filenames, a
 `metadata.yaml` per item, and dedup by folder existence. Pinterest video pins
 are treated exactly like Instagram mp4s.
@@ -122,16 +131,19 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | `pinterest.depth` | `SA_PINTEREST_DEPTH` | 1-based; 0 is an error |
 | `pinterest.max_images` | `SA_PINTEREST_MAX_IMAGES` | pins per query |
 | `pinterest.max_queries` | `SA_PINTEREST_MAX_QUERIES` | **required**; total cap |
+| `shopify.shops` | `SA_SHOPIFY_SHOPS` / `_FILE` | shop addresses, e.g. `https://www.zuiki.it` (one entry per host) |
+| `shopify.concurrency` | `SA_SHOPIFY_CONCURRENCY` | products downloaded in parallel from the CDN (default 4) |
+| `shopify.page_delay_ms` | `SA_SHOPIFY_PAGE_DELAY_MS` | pause between catalog pages (default 3000) |
 | `request_delay_ms` | `SA_REQUEST_DELAY_MS` | gentle-on-source delay |
 | `discord_webhook_url` | `SA_DISCORD_WEBHOOK_URL` | optional |
 | `notify_empty` | `SA_NOTIFY_EMPTY` | notify even with nothing new |
 | `output_dir` | `SA_OUTPUT_DIR` | archive root |
 | `max_download_mb` | `SA_MAX_DOWNLOAD_MB` | per-file cap |
-| `byparr_url` | `SA_BYPARR_URL` | FlareSolverr-compatible solver; **required for Instagram** (post pages) |
+| `byparr_url` | `SA_BYPARR_URL` | FlareSolverr-compatible solver; **required for Instagram** (post pages); needed for a Shopify shop behind Cloudflare |
 | `byparr_timeout_ms` | `SA_BYPARR_TIMEOUT_MS` | app-side solve cap (home-page solve; cold start covered by healthcheck) |
-| `sources` | `SA_SOURCES` | comma-separated: `instagram,pinterest`, `instagram` or `pinterest`; unset/empty = all; unknown names are rejected at startup |
+| `sources` | `SA_SOURCES` | comma-separated list of `instagram`, `pinterest`, `shopify`; unset/empty = all; unknown names are rejected at startup |
 
-The entry point also accepts CLI flags (they win over `SA_SOURCES`): `--instagram` / `--pinterest` run **only** the named source(s); `--no-instagram` / `--no-pinterest` remove a source from the result. The run fails if no source is left. `--migrate-legacy` (delete) and `--dry-run` (list only) set the migration mode and win over `SA_INSTAGRAM_MIGRATE`.
+The entry point also accepts CLI flags (they win over `SA_SOURCES`): `--instagram` / `--pinterest` / `--shopify` run **only** the named source(s); `--no-instagram` / `--no-pinterest` / `--no-shopify` remove a source from the result. The run fails if no source is left. `--migrate-legacy` (delete) and `--dry-run` (list only) set the migration mode and win over `SA_INSTAGRAM_MIGRATE`.
 
 ## Instagram backlog
 
@@ -203,7 +215,7 @@ and keeps its state.
 Every line is `YYYY-MM-DD HH:MM:SS TZ LEVEL [tag] message`, in local time, with
 the level coloured (`NO_COLOR` turns colours off). The tag is the source or the
 service: `[instagram]`, `[instagram/<account>]`, `[pinterest]`,
-`[pinterest/<query>]`, `[ha]`, `[discord]`, `[migrate/<account>]`, `[config]`
+`[pinterest/<query>]`, `[shopify]`, `[shopify/<shop>]`, `[ha]`, `[discord]`, `[migrate/<account>]`, `[config]`
 and `[run]` for the run itself. `log_level` sets the threshold; `debug` adds
 every feed page and every saved post. A real run, one account unavailable:
 
@@ -300,6 +312,90 @@ node dist/index.mjs --migrate-legacy     # deletes it
 On Home Assistant set `instagram.migrate_legacy` to `dry-run`, read the log,
 then set it to `delete`. An account that is not complete yet is reported as
 "blocked" (the dry run still lists what is waiting).
+
+## Shopify
+
+Shopify shops are read through [`@zweer/shopify-client`](https://github.com/Zweer/shopify-client):
+the public `/products.json` catalog and the Shopify CDN, no login and no Admin
+API. Only the **product images** are archived (no collection covers, no
+banners), and each product **once**, whatever collections it is in
+(collections are not read at all).
+
+**What a pass does.**
+
+1. **Discovery.** For every shop, page through `/products.json` (250 products a
+   page, `shopify.page_delay_ms` between pages: about 8 requests and 25 seconds
+   for 1,700 products). It is cheap, so every pass reads the whole catalog; there
+   is no cursor to keep. A shop that fails (challenge not cleared, Byparr down,
+   site errors) is marked in the state with `lastError` and `since`, skipped for
+   this pass and reported on Discord and in the sensors; the other shops go on.
+2. **Plan.** Each product is compared with the disk. Not archived yet, or an
+   image file missing (a new image, or a replaced one), means a download. A
+   product whose data changed (title, price, stock, tags...) only gets its
+   `metadata.yaml` rewritten, with no request.
+3. **Download.** One queue of products, `shopify.concurrency` workers (default
+   4). A worker saves a product whole: its missing images, one after the other,
+   then `metadata.yaml`. Images come straight from the CDN, with no Byparr.
+
+**Byparr, once per shop and pass.** A shop behind Cloudflare answers a plain
+request with `403`. The client asks Byparr once to load the catalog, keeps the
+Shopify session cookies it returns and replays them on plain requests for every
+later page; it asks again only if the cookies are rejected. So Byparr sees one
+request at a time, about one per shop and pass. A shop with no Cloudflare in
+front needs no Byparr at all.
+
+**Layout.**
+
+```
+shopify/<shop>/<YYYY-MM-DD>_<product id>/
+  metadata.yaml
+  <image id>_<version>.<ext>      one file per image version, e.g. 72263457669467_1778034954.jpg
+```
+
+`<shop>` is the host name without `www.` (`zuiki.it`), the date is the product's
+creation date, and the product is found again by its id alone. `metadata.yaml`
+holds the id, handle, URL, title, vendor, type, tags, `created_time`,
+`updated_time`, `published_time`, the description as plain text, options,
+variants (id, title, SKU, price, compare-at price, availability) and the list
+of image files (`image_id`, `version`, `position`, size, alt text, variant ids),
+plus `source: "shopify"`, `downloaded_at` (first download) and `refreshed_at`
+(last rewrite).
+
+**Deduplication and changed images.** An image is identified by its Shopify id
+plus the `?v=` stamp of its CDN URL, and that is its file name. When an image is
+replaced on the shop (a new id, or the same id with a new stamp) the new file is
+**added** and the old one **stays**; `metadata.yaml` marks the old one
+`on_site: false`. The URL from `/products.json` is already the original upload
+(`width=` parameters can only shrink it), so there is nothing larger to ask for.
+An image the CDN no longer has (404/410) is skipped, noted in the state and not
+asked for again; `metadata.yaml` lists it as `unavailable`. A product's
+`updated_at` also moves on stock and price changes, so it is only used for the
+metadata, never to decide that images changed. The catalog can change during a
+long pass, so a product may be listed twice or missed: duplicates are dropped by
+id and the next pass catches what was missed.
+
+**First pass and later passes.** The first pass downloads everything. On
+zuiki.it that is about 1,700 products and 24,000 images (roughly 2.3 GB, around
+20 minutes at 4 workers). It can be stopped and restarted at any time: what is on
+disk is the record of what is done, and a product interrupted halfway is rebuilt
+from its `.partial` folder. Later passes download only new products and new image
+versions, so they take a minute or two.
+
+**Safety switch.** When the CDN keeps refusing (429, 403 or 5xx), all workers
+pause with a growing back-off. The run stops, keeps its state and ends with
+status `error` and a reason after 20 refusals in a row with no success, or 30
+minutes of cumulated pauses. A product that fails three times in a pass is left
+for the next pass.
+
+**Logs, progress, sensors, Discord.** Logs use `[shopify]` for the run and
+`[shopify/<shop>]` for one shop, with the same phases and progress line as
+Instagram (`progress 38.2% · 640/1676 · ETA 12m (20:41) · now zuiki.it`). The
+ETA is the moving average of the time between two finished products, times the
+products left; the first estimate uses the pace of the previous pass. Home
+Assistant gets `sensor.social_archiver_shopify_*` (see
+[DOCS.md](DOCS.md#home-assistant-sensors-mqtt)). Discord gets a message when
+discovery ends (products and images to download, estimate) and the shop is part
+of the end-of-run summary.
 
 ## Development
 

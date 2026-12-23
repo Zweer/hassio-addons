@@ -38,6 +38,11 @@ pinterest:
   depth: 2            # 1 = seeds only; 2 = seeds + related; 0 = ERROR
   max_images: 50      # pins archived per query
   max_queries: 20     # REQUIRED total cap on queries visited this run
+shopify:
+  shops:
+    - https://www.zuiki.it
+  concurrency: 4        # products downloaded in parallel from the CDN
+  page_delay_ms: 3000   # pause between catalog pages
 request_delay_ms: 1500
 notify_empty: false
 discord_webhook_url: "https://discord.com/api/webhooks/…"
@@ -59,6 +64,9 @@ sources: []   # empty = all; or e.g. [instagram]
 | `instagram.block_media` | bool | `true` | Byparr renders post pages without images, media and fonts: about 15% faster. The media are still downloaded in full resolution. Turn it off only with an old Byparr that does not support it. |
 | `instagram.page_delay_ms` | int | `0` | Pause between feed pages. `0` keeps the default of 2.5-4 s. |
 | `instagram.migrate_legacy` | `off` / `dry-run` / `delete` | `off` | What to do with the folders of the old StoryNavigation source, per account and only once that account's backlog is complete. See [Migration](#migrating-from-storynavigation). |
+| `shopify.shops` | list of url | `[]` | Shop addresses (the public site, e.g. `https://www.zuiki.it`). Every product image of every shop is archived, each product once. |
+| `shopify.concurrency` | int 1-10 | `4` | Products downloaded in parallel from the Shopify CDN. The images of one product are sequential. |
+| `shopify.page_delay_ms` | int | `3000` | Pause between catalog pages (250 products each). |
 | `progress_interval_seconds` | int 5-3600 | `60` | How often the progress is logged and published to Home Assistant. |
 | `log_level` | `debug` / `info` / `warning` / `error` | `info` | Minimum level written to the log. `debug` adds every feed page and every saved post. |
 | `pinterest.queries` | list of str | `[]` | Seed Pinterest search queries. |
@@ -70,9 +78,9 @@ sources: []   # empty = all; or e.g. [instagram]
 | `discord_webhook_url` | url | — | Optional run-summary webhook. |
 | `output_dir` | str | `/share/social-archiver` | Archive root. |
 | `max_download_mb` | int | — | Per-file download cap (MB). |
-| `byparr_url` | url | — | FlareSolverr-compatible solver base URL. **Required when Instagram accounts are set**: Pixnoy post pages can only be loaded through Byparr. |
+| `byparr_url` | url | — | FlareSolverr-compatible solver base URL. **Required when Instagram accounts are set**: Pixnoy post pages can only be loaded through Byparr. Also needed for a Shopify shop behind Cloudflare (one request per shop and pass). |
 | `byparr_timeout_ms` | int | — | App-side cap per solve. Pinterest solves the fast-settling home page; the slow cold start is covered by the compose healthcheck, so this can stay low. |
-| `sources` | list of `instagram` / `pinterest` | `[]` | Sources a run archives; empty = all. Passed as `SA_SOURCES` (comma-separated). |
+| `sources` | list of `instagram` / `pinterest` / `shopify` | `[]` | Sources a run archives; empty = all. Passed as `SA_SOURCES` (comma-separated). |
 
 ## Output
 
@@ -80,7 +88,9 @@ See the layout and traversal semantics in the main
 [README](README.md#storage-layout). In short: Instagram uses a per-post layout
 (`<date>_<pixnoy id>`, `source: pixnoy`);
 Pinterest gets a per-query bucket with `query.yaml`, `related_searches.yaml`,
-and one folder per pin.
+and one folder per pin. Shopify gets `shopify/<shop>/<date>_<product id>/` with
+one file per image version (`<image id>_<version>.jpg`) and a `metadata.yaml`;
+a replaced image keeps its old file next to the new one.
 
 ## Sources
 
@@ -88,6 +98,12 @@ and one folder per pin.
   mirror: the whole post history, then the new posts on each later pass.
   Feed pages need no Byparr; each post page does (one browser load per post).
   Details in the [README](README.md#instagram-backlog).
+- **Shopify:** every product image of the configured shops, read from the
+  public `/products.json` and the Shopify CDN. Byparr is asked once per shop and
+  pass, only when the shop sits behind Cloudflare. The first pass downloads the
+  whole catalog (zuiki.it: about 1,700 products, 24,000 images, 2.3 GB, around 20
+  minutes); later passes only new products and new image versions. Details in
+  the [README](README.md#shopify).
 - **Pinterest:** search queries via the internal
   `/resource/BaseSearchResource/get/` JSON endpoint behind a Byparr session,
   following related searches breadth-first up to the configured `depth`.
@@ -123,7 +139,7 @@ A post that is gone from Pixnoy is counted as done.
 ## Home Assistant sensors (MQTT)
 
 If an MQTT broker is available (for example the Mosquitto broker app) the addon
-publishes the progress of the Instagram run through
+publishes the progress of the Instagram and Shopify runs through
 [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery),
 with the standard `homeassistant` prefix. The broker credentials are requested
 from the Supervisor (`services: mqtt:want`): there is no MQTT option to fill in.
@@ -144,6 +160,14 @@ A device **Social Archiver** appears with these entities:
 | `sensor.social_archiver_instagram_accounts_failed` | accounts skipped in this pass; attribute `failed_accounts` (list) |
 | `sensor.social_archiver_instagram_current_account` | account being processed (`none` when idle) |
 | `sensor.social_archiver_instagram_<account>_progress` | percentage of one account; attributes `done`, `total`, `failed`, `already_archived`, `discovered`, `discovery_done`, `error` (why the account was skipped, else null) |
+
+The Shopify run has the same set under the `shopify` prefix, one per shop
+instead of one per account: `sensor.social_archiver_shopify_status`,
+`_progress`, `_eta`, `_time_remaining`, `_products_done`, `_products_total`,
+`_products_failed`, `_shops_failed` (attribute `failed_accounts` lists the
+shops), `_current_shop` and `sensor.social_archiver_shopify_<shop>_progress`
+(for example `..._shopify_zuiki_it_progress`; dots become `_`). The
+percentage is `done / total` over the products to download in this pass.
 
 Status values: `discovering`, `downloading` and `migrating` mean a run is going
 on. `done` is a clean end; `error` an end with a skipped account or an early
@@ -187,6 +211,13 @@ Pixnoy folders (`source: "pixnoy"`), folders without readable metadata and
 `node dist/index.mjs --dry-run` and `node dist/index.mjs --migrate-legacy`.
 
 ## Troubleshooting
+
+- *"discovery failed, skipped this run: Cloudflare challenge encountered"* on a
+  Shopify shop: the shop is behind Cloudflare and `byparr_url` is not set, or
+  Byparr could not clear the challenge. Set `byparr_url`.
+- *"download stopped for this run: the CDN refused 20 requests in a row"* (or
+  "the CDN kept refusing …"): the Shopify safety switch. The next pass continues;
+  if it repeats, lower `shopify.concurrency`.
 
 - *"SA_BYPARR_URL is required for Instagram"*: set `byparr_url`.
 - *"download stopped for this run: Pixnoy refused 20 requests in a row"* (or

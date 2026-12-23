@@ -10,6 +10,7 @@
 #   cp .env.example .env            # tweak as needed
 #   cp accounts.txt.example accounts.txt
 #   cp queries.txt.example queries.txt
+#   cp shops.txt.example shops.txt
 #   make run                        # one pass with the VPS Byparr, then exit
 #   make run BYPARR=local           # local Byparr → one pass → whole stack exits
 #
@@ -81,6 +82,7 @@ services:
       SA_INSTAGRAM_MIGRATE: ${SA_INSTAGRAM_MIGRATE:-}
       SA_INSTAGRAM_ACCOUNTS_FILE: /app/accounts.txt
       SA_PINTEREST_QUERIES_FILE: /app/queries.txt
+      SA_SHOPIFY_SHOPS_FILE: /app/shops.txt
     depends_on:
       # Only when the `byparr` profile is active; otherwise the archiver starts
       # at once and uses SA_BYPARR_URL.
@@ -90,6 +92,7 @@ services:
     volumes:
       - ./accounts.txt:/app/accounts.txt:ro
       - ./queries.txt:/app/queries.txt:ro
+      - ./shops.txt:/app/shops.txt:ro
       - ${SA_HOST_OUTPUT:-./archive}:/archive
       # Same clock as the host for anything that reads the zone file.
       - /etc/localtime:/etc/localtime:ro

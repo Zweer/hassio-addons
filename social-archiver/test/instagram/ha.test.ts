@@ -2,6 +2,7 @@ import type { MqttClient } from 'mqtt';
 import { describe, expect, it, vi } from 'vitest';
 import {
   HaPublisher,
+  SHOPIFY_PROFILE,
   buildAccountState,
   buildDiscovery,
   buildState,
@@ -236,5 +237,79 @@ describe('HaPublisher', () => {
     await expect(publisher.publish(snapshot())).resolves.toBeUndefined();
 
     expect(logs.some((l) => l.includes('broker gone'))).toBe(true);
+  });
+});
+
+describe('Shopify profile', () => {
+  it('announces its own sensors in the same device, one per shop', () => {
+    const messages = buildDiscovery(['zuiki.it', 'shop.example.com'], [], SHOPIFY_PROFILE);
+
+    const keys = messages.map((m) => m.topic.split('/')[3]);
+    expect(keys).toEqual([
+      'shopify_status',
+      'shopify_progress',
+      'shopify_eta',
+      'shopify_time_remaining',
+      'shopify_done',
+      'shopify_total',
+      'shopify_failed',
+      'shopify_shops_failed',
+      'shopify_current_shop',
+      'shopify_shop_zuiki_it',
+      'shopify_shop_shop_example_com',
+    ]);
+    const names = messages.map((m) => (m.payload as { name: string }).name);
+    expect(names).toContain('Shopify products done');
+    expect(names).toContain('Shopify shops failed');
+    expect(names).toContain('Shopify zuiki.it progress');
+    for (const m of messages) {
+      expect(m.payload).toMatchObject({
+        availability_topic: 'social-archiver/availability',
+        device: { identifiers: ['social_archiver'], name: 'Social Archiver' },
+      });
+    }
+    const instagram = new Set(buildDiscovery(['nasa']).map((m) => (m.payload as { unique_id: string }).unique_id));
+    for (const m of messages) expect(instagram.has((m.payload as { unique_id: string }).unique_id)).toBe(false);
+  });
+
+  it('reads the shop state from its own topics', () => {
+    const messages = buildDiscovery(['zuiki.it'], [], SHOPIFY_PROFILE);
+
+    expect(messages[0]?.payload).toMatchObject({ state_topic: 'social-archiver/shopify/state', icon: 'mdi:shopping' });
+    expect(messages.at(-1)?.payload).toMatchObject({
+      state_topic: 'social-archiver/shopify/account/zuiki_it',
+      json_attributes_topic: 'social-archiver/shopify/account/zuiki_it',
+    });
+  });
+
+  it('deletes the sensors of shops that are no longer configured', () => {
+    const messages = buildDiscovery(['zuiki.it'], ['zuiki.it', 'gone.example.com'], SHOPIFY_PROFILE);
+
+    expect(messages.find((m) => m.topic.endsWith('shopify_shop_gone_example_com/config'))?.payload).toBeNull();
+  });
+
+  it('publishes to the shopify topics under a client id of its own', async () => {
+    const published: string[] = [];
+    const client = {
+      publishAsync: vi.fn(async (topic: string) => {
+        published.push(topic);
+      }),
+      endAsync: vi.fn(async () => {}),
+    } as unknown as MqttClient;
+    const connect = vi.fn(async () => client);
+
+    const publisher = await HaPublisher.connect(
+      { url: 'mqtt://b' },
+      ['zuiki.it'],
+      [],
+      silentLogger,
+      connect,
+      SHOPIFY_PROFILE,
+    );
+    published.length = 0;
+    await publisher.publish(snapshot());
+
+    expect(connect).toHaveBeenCalledWith('mqtt://b', expect.objectContaining({ clientId: expect.stringMatching(/^social-archiver-shopify-/) }));
+    expect(published).toEqual(['social-archiver/shopify/state', 'social-archiver/shopify/account/nasa']);
   });
 });

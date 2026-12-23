@@ -50,6 +50,16 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_PINTEREST_MAX_QUERIES
   SA_PINTEREST_MAX_QUERIES=$(jq -r '.pinterest.max_queries // empty' "$HASSIO_CONFIG")
 
+  # shopify.* → SA_SHOPIFY_*
+  export SA_SHOPIFY_SHOPS
+  SA_SHOPIFY_SHOPS=$(jq -rc '.shopify.shops // []' "$HASSIO_CONFIG")
+
+  export SA_SHOPIFY_CONCURRENCY
+  SA_SHOPIFY_CONCURRENCY=$(jq -r '.shopify.concurrency // 4' "$HASSIO_CONFIG")
+
+  export SA_SHOPIFY_PAGE_DELAY_MS
+  SA_SHOPIFY_PAGE_DELAY_MS=$(jq -r 'if .shopify.page_delay_ms == null then 3000 else .shopify.page_delay_ms end' "$HASSIO_CONFIG")
+
   # shared options
   export SA_DISCORD_WEBHOOK_URL
   SA_DISCORD_WEBHOOK_URL=$(jq -r '.discord_webhook_url // empty' "$HASSIO_CONFIG")
@@ -102,5 +112,5 @@ else
   exit 1
 fi
 
-echo "[social-archiver] Starting one archive pass (the first Instagram pass can take hours)…"
+echo "[social-archiver] Starting one archive pass (the first Instagram or Shopify pass can take hours)…"
 exec $RUNNER "$ENTRY" "$@"

@@ -14,20 +14,20 @@ function extFor(kind: IngestMedia['kind']): string {
 }
 
 /** Date prefix (YYYY-MM-DD) from an ISO-ish timestamp, safe fallback to today. */
-function datePrefix(isoish: string): string {
+export function datePrefix(isoish: string): string {
   const m = isoish.match(/^(\d{4}-\d{2}-\d{2})/);
   if (m) return m[1];
   return new Date().toISOString().slice(0, 10);
 }
 
 /** Minimal YAML-safe double-quoted scalar. */
-function yamlString(value: string): string {
+export function yamlString(value: string): string {
   const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   return `"${escaped}"`;
 }
 
 /** Render a multi-line caption as a YAML block scalar. */
-function yamlCaption(caption: string): string {
+export function yamlCaption(caption: string): string {
   if (caption === '') return '""';
   const lines = caption.split('\n').map((l) => `  ${l}`);
   return `|\n${lines.join('\n')}`;

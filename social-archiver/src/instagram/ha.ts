@@ -1,5 +1,5 @@
 /**
- * Home Assistant sensors for the Instagram backlog, over MQTT discovery.
+ * Home Assistant sensors for the backlog runners (Instagram, Shopify), over MQTT discovery.
  *
  * Same mechanism as the restic-server addon: the broker credentials come from
  * the Supervisor (`services: mqtt:want` in config.yaml) and the entities are
@@ -17,15 +17,52 @@ import { type ProgressSnapshot, RUN_PHASES } from './progress.js';
 
 const BASE = 'social-archiver';
 const AVAILABILITY_TOPIC = `${BASE}/availability`;
-const STATE_TOPIC = `${BASE}/instagram/state`;
 const DISCOVERY_PREFIX = 'homeassistant';
 
 const DEVICE = {
   identifiers: ['social_archiver'],
   name: 'Social Archiver',
   manufacturer: 'Zweer',
-  model: 'Instagram backlog',
+  model: 'Multi-source archiver',
 };
+
+/**
+ * How a source names its sensors. The backlog runners (Instagram, Shopify)
+ * share the progress tracker, so they share the sensors too: only the words
+ * and the entity ids differ.
+ */
+export interface HaProfile {
+  /** Topic and entity-id prefix: `instagram`, `shopify`. */
+  key: string;
+  /** Display name: `Instagram`. */
+  label: string;
+  /** What is downloaded: `posts`, `products`. */
+  items: string;
+  /** What is walked: `account`, `shop`. */
+  unit: string;
+  icon: string;
+  unitIcon: string;
+}
+
+export const INSTAGRAM_PROFILE: HaProfile = {
+  key: 'instagram',
+  label: 'Instagram',
+  items: 'posts',
+  unit: 'account',
+  icon: 'mdi:instagram',
+  unitIcon: 'mdi:account-arrow-down',
+};
+
+export const SHOPIFY_PROFILE: HaProfile = {
+  key: 'shopify',
+  label: 'Shopify',
+  items: 'products',
+  unit: 'shop',
+  icon: 'mdi:shopping',
+  unitIcon: 'mdi:store-arrow-down',
+};
+
+const stateTopic = (profile: HaProfile): string => `${BASE}/${profile.key}/state`;
 
 export interface MqttCredentials {
   url: string;
@@ -38,7 +75,8 @@ export function slug(username: string): string {
   return username.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
 }
 
-const accountTopic = (username: string): string => `${BASE}/instagram/account/${slug(username)}`;
+const accountTopic = (username: string, profile: HaProfile = INSTAGRAM_PROFILE): string =>
+  `${BASE}/${profile.key}/account/${slug(username)}`;
 const configTopic = (key: string): string =>
   `${DISCOVERY_PREFIX}/sensor/social_archiver/${key}/config`;
 
@@ -48,34 +86,40 @@ interface DiscoveryMessage {
   payload: Record<string, unknown> | null;
 }
 
-const base = (key: string, name: string): Record<string, unknown> => ({
+const base = (profile: HaProfile, key: string, name: string): Record<string, unknown> => ({
   name,
   unique_id: `social_archiver_${key}`,
   has_entity_name: true,
   device: DEVICE,
   availability_topic: AVAILABILITY_TOPIC,
-  state_topic: STATE_TOPIC,
+  state_topic: stateTopic(profile),
 });
 
 /** Discovery configs for the global sensors and one progress sensor per account. */
-export function buildDiscovery(accounts: string[], previous: string[] = []): DiscoveryMessage[] {
+export function buildDiscovery(
+  accounts: string[],
+  previous: string[] = [],
+  profile: HaProfile = INSTAGRAM_PROFILE,
+): DiscoveryMessage[] {
+  const { key: k, label } = profile;
+  const state = stateTopic(profile);
   const messages: DiscoveryMessage[] = [
     {
-      topic: configTopic('instagram_status'),
+      topic: configTopic(`${k}_status`),
       payload: {
-        ...base('instagram_status', 'Instagram status'),
+        ...base(profile, `${k}_status`, `${label} status`),
         value_template: '{{ value_json.status }}',
-        json_attributes_topic: STATE_TOPIC,
+        json_attributes_topic: state,
         json_attributes_template: '{{ {"reason": value_json.reason} | tojson }}',
         device_class: 'enum',
         options: [...RUN_PHASES],
-        icon: 'mdi:instagram',
+        icon: profile.icon,
       },
     },
     {
-      topic: configTopic('instagram_progress'),
+      topic: configTopic(`${k}_progress`),
       payload: {
-        ...base('instagram_progress', 'Instagram progress'),
+        ...base(profile, `${k}_progress`, `${label} progress`),
         value_template: '{{ value_json.progress }}',
         unit_of_measurement: '%',
         state_class: 'measurement',
@@ -84,17 +128,17 @@ export function buildDiscovery(accounts: string[], previous: string[] = []): Dis
       },
     },
     {
-      topic: configTopic('instagram_eta'),
+      topic: configTopic(`${k}_eta`),
       payload: {
-        ...base('instagram_eta', 'Instagram ETA'),
+        ...base(profile, `${k}_eta`, `${label} ETA`),
         value_template: '{{ value_json.eta }}',
         device_class: 'timestamp',
       },
     },
     {
-      topic: configTopic('instagram_time_remaining'),
+      topic: configTopic(`${k}_time_remaining`),
       payload: {
-        ...base('instagram_time_remaining', 'Instagram time remaining'),
+        ...base(profile, `${k}_time_remaining`, `${label} time remaining`),
         value_template: '{{ value_json.time_remaining }}',
         device_class: 'duration',
         unit_of_measurement: 'min',
@@ -103,47 +147,47 @@ export function buildDiscovery(accounts: string[], previous: string[] = []): Dis
       },
     },
     {
-      topic: configTopic('instagram_done'),
+      topic: configTopic(`${k}_done`),
       payload: {
-        ...base('instagram_done', 'Instagram posts done'),
+        ...base(profile, `${k}_done`, `${label} ${profile.items} done`),
         value_template: '{{ value_json.done }}',
         state_class: 'measurement',
         icon: 'mdi:check-circle-outline',
       },
     },
     {
-      topic: configTopic('instagram_total'),
+      topic: configTopic(`${k}_total`),
       payload: {
-        ...base('instagram_total', 'Instagram posts total'),
+        ...base(profile, `${k}_total`, `${label} ${profile.items} total`),
         value_template: '{{ value_json.total }}',
         state_class: 'measurement',
         icon: 'mdi:counter',
       },
     },
     {
-      topic: configTopic('instagram_failed'),
+      topic: configTopic(`${k}_failed`),
       payload: {
-        ...base('instagram_failed', 'Instagram posts failed'),
+        ...base(profile, `${k}_failed`, `${label} ${profile.items} failed`),
         value_template: '{{ value_json.failed }}',
         state_class: 'measurement',
         icon: 'mdi:alert-circle-outline',
       },
     },
     {
-      topic: configTopic('instagram_accounts_failed'),
+      topic: configTopic(`${k}_${profile.unit}s_failed`),
       payload: {
-        ...base('instagram_accounts_failed', 'Instagram accounts failed'),
+        ...base(profile, `${k}_${profile.unit}s_failed`, `${label} ${profile.unit}s failed`),
         value_template: '{{ value_json.accounts_failed }}',
-        json_attributes_topic: STATE_TOPIC,
+        json_attributes_topic: state,
         json_attributes_template: '{{ {"failed_accounts": value_json.failed_accounts} | tojson }}',
         state_class: 'measurement',
         icon: 'mdi:account-alert',
       },
     },
     {
-      topic: configTopic('instagram_current_account'),
+      topic: configTopic(`${k}_current_${profile.unit}`),
       payload: {
-        ...base('instagram_current_account', 'Instagram current account'),
+        ...base(profile, `${k}_current_${profile.unit}`, `${label} current ${profile.unit}`),
         value_template: '{{ value_json.current_account }}',
         icon: 'mdi:account',
       },
@@ -151,25 +195,25 @@ export function buildDiscovery(accounts: string[], previous: string[] = []): Dis
   ];
 
   for (const username of accounts) {
-    const key = `instagram_account_${slug(username)}`;
+    const key = `${k}_${profile.unit}_${slug(username)}`;
     messages.push({
       topic: configTopic(key),
       payload: {
-        ...base(key, `Instagram ${username} progress`),
-        state_topic: accountTopic(username),
+        ...base(profile, key, `${label} ${username} progress`),
+        state_topic: accountTopic(username, profile),
         value_template: '{{ value_json.progress }}',
-        json_attributes_topic: accountTopic(username),
+        json_attributes_topic: accountTopic(username, profile),
         unit_of_measurement: '%',
         state_class: 'measurement',
         suggested_display_precision: 1,
-        icon: 'mdi:account-arrow-down',
+        icon: profile.unitIcon,
       },
     });
   }
   // Accounts that were removed from the options: delete their entities.
   for (const username of previous) {
     if (accounts.includes(username)) continue;
-    messages.push({ topic: configTopic(`instagram_account_${slug(username)}`), payload: null });
+    messages.push({ topic: configTopic(`${k}_${profile.unit}_${slug(username)}`), payload: null });
   }
   return messages;
 }
@@ -257,12 +301,13 @@ export class HaPublisher {
   private constructor(
     private readonly client: MqttClient,
     private readonly log: Logger,
+    private readonly profile: HaProfile,
   ) {}
 
   /**
    * Connect, announce the entities and mark the device online.
    *
-   * @param accounts - Accounts to create a progress sensor for.
+   * @param accounts - Accounts (or shops) to create a progress sensor for.
    * @param previous - Accounts of the previous run; the ones no longer listed are deleted.
    */
   static async connect(
@@ -271,17 +316,18 @@ export class HaPublisher {
     previous: string[],
     log: Logger,
     connect: Connect = connectAsync,
+    profile: HaProfile = INSTAGRAM_PROFILE,
   ): Promise<HaPublisher> {
     const client = await connect(credentials.url, {
       username: credentials.username,
       password: credentials.password,
-      clientId: `social-archiver-${process.pid}`,
+      clientId: `social-archiver-${profile.key}-${process.pid}`,
       will: { topic: AVAILABILITY_TOPIC, payload: Buffer.from('offline'), qos: 1, retain: true },
       connectTimeout: 15_000,
       reconnectPeriod: 5_000,
     });
-    const publisher = new HaPublisher(client, log);
-    for (const message of buildDiscovery(accounts, previous)) {
+    const publisher = new HaPublisher(client, log, profile);
+    for (const message of buildDiscovery(accounts, previous, profile)) {
       await publisher.send(message.topic, message.payload === null ? '' : JSON.stringify(message.payload));
     }
     await publisher.send(AVAILABILITY_TOPIC, 'online');
@@ -299,9 +345,9 @@ export class HaPublisher {
 
   /** Publish the global state and one message per account. */
   async publish(snapshot: ProgressSnapshot): Promise<void> {
-    await this.send(STATE_TOPIC, JSON.stringify(buildState(snapshot)));
+    await this.send(stateTopic(this.profile), JSON.stringify(buildState(snapshot)));
     for (const account of snapshot.accounts) {
-      await this.send(accountTopic(account.username), JSON.stringify(buildAccountState(account)));
+      await this.send(accountTopic(account.username, this.profile), JSON.stringify(buildAccountState(account)));
     }
   }
 

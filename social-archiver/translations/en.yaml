@@ -19,6 +19,16 @@ configuration:
     description: >-
       Pinterest source settings: seed search queries and traversal limits
       (depth, images per query, total queries per run).
+  shopify:
+    name: Shopify
+    description: >-
+      Shopify source settings. "shops": shop addresses (for example
+      https://www.zuiki.it); every product image is archived, one folder per
+      product. Each pass reads the whole catalog and downloads only new or
+      changed images; a replaced image keeps its old version too. "concurrency":
+      products downloaded in parallel from the CDN (default 4). "page_delay_ms":
+      pause between catalog pages (default 3000). A shop behind Cloudflare
+      needs the Byparr URL.
   discord_webhook_url:
     name: Discord Webhook URL
     description: >-
@@ -47,7 +57,8 @@ configuration:
     description: >-
       Base URL of a Byparr (FlareSolverr-compatible) service used to clear
       Cloudflare challenges, e.g. http://192.168.1.10:8191. Needed for
-      Instagram (Pixnoy post pages) and Pinterest.
+      Instagram (Pixnoy post pages) and Pinterest, and for a Shopify shop that
+      sits behind Cloudflare (asked once per pass and shop).
   byparr_timeout_ms:
     name: Byparr Timeout (ms)
     description: >-
@@ -66,5 +77,5 @@ configuration:
   sources:
     name: Sources
     description: >-
-      Sources to archive in a run (instagram, pinterest). Leave empty to run
+      Sources to archive in a run (instagram, pinterest, shopify). Leave empty to run
       all of them.
