@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.1](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.3.0...social-archiver-v0.3.1) (2026-12-23)
+
+
+### Features
+
+* **social-archiver:** add the Shopify source, every product image of a shop ([#133](https://github.com/Zweer/hassio-addons/issues/133)) ([2eda8ed](https://github.com/Zweer/hassio-addons/commit/2eda8edde667bfd3307bf506aec81f10d1104011))
+
+
+### Bug Fixes
+
+* **social-archiver:** local runs use the shared Byparr and the host time zone ([#131](https://github.com/Zweer/hassio-addons/issues/131)) ([bb3d825](https://github.com/Zweer/hassio-addons/commit/bb3d825e2fc5d4be719e7c009b96c25fe819529d))
+
 ## [0.3.0](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.2.2...social-archiver-v0.3.0) (2026-12-23)
 
 
