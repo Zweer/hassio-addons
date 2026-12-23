@@ -3,7 +3,7 @@
 # ==============================================================================
 # Restic Server - Home Assistant status entities over MQTT discovery.
 #
-# Sourced by run.sh (needs its info/warn/error helpers and variables). Reads each
+# Sourced by run.sh (needs the log_* helpers of log.sh and its variables). Reads each
 # user's repository locally with restic (--no-lock, so client backups are never
 # blocked) and publishes one HA device "Restic <username>" per user.
 #
@@ -273,10 +273,10 @@ publish_user() {
     done < <(printf '%s' "${configs}" | jq -r 'keys[]')
     mqtt_pub "${TOPIC_BASE}/${slug}/state" "${state}" || rc=1
     if [ "${rc}" -ne 0 ]; then
-        warn "[${user}] status: could not publish to the MQTT broker (${MQTT_HOST}:${MQTT_PORT})."
+        log_warn "[${user}] status: could not publish to the MQTT broker (${MQTT_HOST}:${MQTT_PORT})."
         return 1
     fi
-    info "[${user}] status: $(printf '%s' "${state}" | jq -r '"\(.status), \(.snapshots // 0) snapshot(s), last \(.last_snapshot // "never")"')"
+    log_info "[${user}] status: $(printf '%s' "${state}" | jq -r '"\(.status), \(.snapshots // 0) snapshot(s), last \(.last_snapshot // "never")"')"
 }
 
 # Removes the device of a user that is no longer published.
@@ -286,7 +286,7 @@ clear_user() {
         mqtt_pub "${DISCOVERY_PREFIX}/${key%%/*}/restic_server_${slug}/${key#*/}/config" - || true
     done < <(build_configs "x" "${slug}" | jq -r 'keys[]')
     mqtt_pub "${TOPIC_BASE}/${slug}/state" - || true
-    info "Status: removed the Home Assistant device of '${slug}' (no longer in 'users' or without a repository password)."
+    log_info "Status: removed the Home Assistant device of '${slug}' (no longer in 'users' or without a repository password)."
 }
 
 # One publishing pass over every user (serialised: the scheduler and the
@@ -297,7 +297,7 @@ status_publish() {
     (
         flock 9
         if ! mqtt_load; then
-            warn "Status: the MQTT service is not answering; skipping this update."
+            log_warn "Status: the MQTT service is not answering; skipping this update."
             exit 0
         fi
         : > "${STATUS_DIR}/published.new"
@@ -321,12 +321,12 @@ status_publish() {
 }
 
 status_loop() {
-    info "Status: publishing to Home Assistant (MQTT) every ${STATUS_INTERVAL} minute(s) for: ${READ_USERS[*]}; stale after ${STALE_HOURS} h."
+    log_info "Status: publishing to Home Assistant (MQTT) every ${STATUS_INTERVAL} minute(s) for: ${READ_USERS[*]}; stale after ${STALE_HOURS} h."
     while true; do
         if mqtt_load && keeper_ensure; then
             status_publish
         else
-            warn "Status: MQTT broker not reachable; retrying in ${STATUS_INTERVAL} minute(s)."
+            log_warn "Status: MQTT broker not reachable; retrying in ${STATUS_INTERVAL} minute(s)."
         fi
         sleep $((STATUS_INTERVAL * 60))
     done
@@ -335,15 +335,15 @@ status_loop() {
 # Called once from run.sh after the options are validated.
 status_init() {
     if [ "${#READ_USERS[@]}" -eq 0 ]; then
-        info "Status: no user has a 'repository_password', so no Home Assistant status entities are published."
+        log_info "Status: no user has a 'repository_password', so no Home Assistant status entities are published."
         return 0
     fi
     if ! mqtt_load; then
-        info "Status: the Supervisor MQTT service is not available (install and start an MQTT broker, e.g. the Mosquitto broker app, then restart this app). Running without Home Assistant status entities."
+        log_info "Status: the Supervisor MQTT service is not available (install and start an MQTT broker, e.g. the Mosquitto broker app, then restart this app). Running without Home Assistant status entities."
         return 0
     fi
     STATUS_ENABLED="true"
-    info "Status: MQTT service found at ${MQTT_HOST}:${MQTT_PORT}."
+    log_info "Status: MQTT service found at ${MQTT_HOST}:${MQTT_PORT}."
 }
 
 # Marks every device offline on a clean stop; a crash is covered by the last will.
