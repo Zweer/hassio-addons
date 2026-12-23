@@ -19,13 +19,17 @@ LABEL \
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+# The upstream image is Amazon Linux 2023 (dnf), not Debian. gh comes from the
+# GitHub CLI rpm repository (not in the Amazon Linux repos); vim-minimal
+# provides /usr/bin/vi; libatomic is needed by the Node.js binary.
+RUN curl -fsSL https://cli.github.com/packages/rpm/gh-cli.repo -o /etc/yum.repos.d/gh-cli.repo \
+    && dnf install -y --setopt=install_weak_deps=False \
        gh \
-       vim-tiny \
-       libatomic1 \
-    && ln -sf /usr/bin/vim.tiny /usr/bin/vi \
-    && rm -rf /var/lib/apt/lists/*
+       vim-minimal \
+       libatomic \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf \
+    && gh --version && vi --version | head -1
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules

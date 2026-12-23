@@ -118,7 +118,8 @@ jobs:
         with:
           dockerfile: "kirocrew/Dockerfile"
           failure-threshold: warning
-          ignore: DL3002,DL3006,DL3008,DL3018,DL3066,SC2015
+          # DL3041: unpinned dnf packages, like DL3008/DL3018 for apt/apk.
+          ignore: DL3002,DL3006,DL3008,DL3018,DL3041,DL3066,SC2015
 
       - name: Lint Dockerfiles (suwayomi)
         uses: hadolint/hadolint-action@v3.5.0
