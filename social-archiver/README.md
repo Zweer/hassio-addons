@@ -4,9 +4,9 @@ A multi-source media archiver. Archives public content from several social
 sources into a single, browsable `/share` tree, for personal
 inspiration/reference (outfits, landscapes, photography, locations). Runs one
 pass per invocation — trigger it once a day from a HA automation — and sends a
-Discord summary of what was downloaded. The first Instagram pass downloads the
-whole history of each account and can take hours; it reports its progress to
-Home Assistant.
+Discord summary of what was downloaded. Instagram archives the latest posts of
+each account by default, or its whole history with `instagram.full_history`
+(the first pass then takes hours and reports its progress to Home Assistant).
 
 > ⚠️ **Unofficial / personal use.** This addon fetches public content through
 > third-party means. All media belongs to the original authors — use for
@@ -37,7 +37,8 @@ standard addon structure, but is not the center of gravity.
 
 ## What it does
 
-- **Instagram:** archives the **whole history** of each configured public
+- **Instagram:** archives the latest posts (default) or, with
+  `instagram.full_history`, the **whole history** of each configured public
   profile (8000+ posts is fine): images, videos and carousels in full
   resolution, with captions and metadata. On every later pass it only reads the
   newest feed pages and downloads what is new. See
@@ -108,7 +109,8 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | Option | Env var | Notes |
 | --- | --- | --- |
 | `instagram.accounts` | `SA_INSTAGRAM_ACCOUNTS` / `_FILE` | public usernames |
-| `instagram.concurrency` | `SA_INSTAGRAM_CONCURRENCY` | parallel Byparr page loads for post pages (default 2) |
+| `instagram.full_history` | `SA_INSTAGRAM_FULL_HISTORY` | `false` (default): only the latest posts, the first Pixnoy page (12); `true`: the whole history |
+| `instagram.concurrency` | `SA_INSTAGRAM_CONCURRENCY` | parallel Byparr sessions for post pages (default 4; each uses about 1-1.5 GB on Byparr) |
 | `instagram.post_delay_ms` | `SA_INSTAGRAM_POST_DELAY_MS` | pause after each post, per worker (default 2000) |
 | `instagram.block_media` | `SA_INSTAGRAM_BLOCK_MEDIA` | Byparr renders post pages without images, media and fonts, about 15% faster (default true; needs Byparr 3.x) |
 | `instagram.page_delay_ms` | `SA_INSTAGRAM_PAGE_DELAY_MS` | pause between feed pages; `0`/unset = 2.5-4 s |
@@ -134,8 +136,23 @@ The entry point also accepts CLI flags (they win over `SA_SOURCES`): `--instagra
 ## Instagram backlog
 
 Instagram goes through [Pixnoy](https://www.pixnoy.com) with
-[`@zweer/pixnoy-client`](https://github.com/Zweer/pixnoy-client). A pass has
-two phases.
+[`@zweer/pixnoy-client`](https://github.com/Zweer/pixnoy-client).
+
+**Latest posts or whole history.** `instagram.full_history` chooses:
+
+- `false` (default): only the latest posts, the first Pixnoy page (12 posts),
+  like the old StoryNavigation source. No full discovery, no backlog and no
+  migration (`migrate_legacy` is ignored, with a warning); progress, ETA and
+  sensors count only those posts. Run daily, the archive grows forward.
+- `true`: the whole history, as described below: a resumable full discovery,
+  the backlog, then only the newest pages on later passes.
+
+Switching either way loses nothing. The full-discovery state (cursor, status,
+totals) is kept while `full_history` is off, so turning it back on resumes the
+backlog exactly where it stopped; an account whose backlog is complete stays
+complete.
+
+With `full_history`, a pass has two phases.
 
 1. **Discovery.** Every account's feed is walked page by page (12 posts per
    page, 2.5-4 s between pages: about 30 minutes for 8000 posts). The cursor
@@ -145,7 +162,7 @@ two phases.
    the top of its feed and stops after two pages with nothing new: that is the
    daily monitoring.
 2. **Download.** One queue across all accounts holds the posts not on disk yet.
-   `instagram.concurrency` workers (default 2) take a post each: load its page
+   `instagram.concurrency` workers (default 4) take a post each: load its page
    through Byparr (5-17 s; the site refuses plain requests for post pages),
    then download every media file at once, because the signed media URLs expire
    in about four days. What is on disk is the record of what is done, so a
@@ -165,19 +182,19 @@ with status `error` and a reason when Pixnoy keeps refusing: 20 rate limits in
 a row without any success, or 30 minutes of cumulated pauses. It also stops at
 once when Byparr cannot be reached. The next pass continues from there.
 
-Defaults are polite (2 workers, a pause after each post and page). A full
-8000-post account is roughly 20 hours at 2 workers: Byparr time is the cost.
+A full 8000-post account is roughly 13 hours at the default 4 workers:
+Byparr time is the cost.
 
 **Speed.** Each post costs one Byparr page load (12-17 s). `block_media`
 (default on) has Byparr skip images, media and fonts while rendering, about 15%
 faster; the media are still downloaded in full resolution from the links on the
-page. Byparr is CPU-bound: each parallel load takes about 1.5 cores and 1-1.5 GB
-of RAM, and the throughput stops growing at about 4 parallel loads on 6 cores
-(measured: 2 → 7 posts/min, 4 → 10 posts/min, 6 → 5 posts/min). With a Byparr
-machine of at least 6 free cores and 8 GB (check the memory limit of the Byparr
-container too: at 4 GB it chokes above 2-3 parallel loads), `concurrency: 4`
-and `post_delay_ms: 500` cut the backlog by about a third; keep 2-3 on smaller
-machines. The safety switch stops the run if Pixnoy starts refusing.
+page. Byparr is CPU- and memory-bound: each parallel session (one per worker)
+uses about 1.5 cores and **1-1.5 GB of RAM on Byparr**, and the throughput stops
+growing at about 4 sessions on 6 cores (measured: 2 → 7 posts/min,
+4 → 10 posts/min, 6 → 5 posts/min). The default `concurrency: 4` needs a Byparr
+with at least 6 free cores and 8 GB (check the memory limit of the Byparr
+container too: at 4 GB it chokes above 2-3 sessions); use 2-3 on smaller
+machines, and a lower `post_delay_ms` (e.g. 500) to go a little faster. The safety switch stops the run if Pixnoy starts refusing.
 The run can be stopped at any time (SIGTERM): it finishes the posts in flight
 and keeps its state.
 

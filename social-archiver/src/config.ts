@@ -15,7 +15,12 @@ export type MigrateMode = 'off' | 'dry-run' | 'delete';
 /** Instagram source (Pixnoy): the accounts and how hard to push the site. */
 export interface InstagramConfig {
   accounts: string[];
-  /** Parallel Byparr browser loads for post pages (each takes 5-17 s). */
+  /**
+   * Archive the whole history (`true`) or only the latest posts, the first
+   * feed page (`false`, the default).
+   */
+  fullHistory: boolean;
+  /** Parallel Byparr browser loads for post pages (each takes 12-17 s and 1-1.5 GB). */
   concurrency: number;
   /** Pause (ms) a download worker takes after every post. */
   postDelayMs: number;
@@ -286,7 +291,8 @@ export function loadConfig(
     sources: applySourceFlags(parseSources(env.SA_SOURCES), argv),
     instagram: {
       accounts,
-      concurrency: Math.max(1, parseInt10(env.SA_INSTAGRAM_CONCURRENCY, 2)),
+      fullHistory: parseBool(env.SA_INSTAGRAM_FULL_HISTORY, false),
+      concurrency: Math.max(1, parseInt10(env.SA_INSTAGRAM_CONCURRENCY, 4)),
       postDelayMs: Math.max(0, parseInt10(env.SA_INSTAGRAM_POST_DELAY_MS, 2000)),
       blockMedia: parseBool(env.SA_INSTAGRAM_BLOCK_MEDIA, true),
       migrate: flags.migrate ?? parseMigrate(env.SA_INSTAGRAM_MIGRATE),

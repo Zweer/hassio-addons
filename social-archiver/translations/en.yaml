@@ -2,9 +2,12 @@ configuration:
   instagram:
     name: Instagram
     description: >-
-      Instagram source settings (via Pixnoy). "accounts": public usernames; the
-      whole history of each one is archived, which takes hours the first time.
-      "concurrency": parallel Byparr page loads (default 2, raise with care).
+      Instagram source settings (via Pixnoy). "accounts": public usernames.
+      "full_history": off (default) archives only the latest posts of each
+      account (the first page, 12 posts); on archives the whole history, which
+      takes hours the first time (switching keeps the saved state).
+      "concurrency": parallel Byparr sessions (default 4; each uses about
+      1-1.5 GB on Byparr, use 2-3 on a small Byparr machine).
       "post_delay_ms": pause after each post. "block_media": Byparr renders
       post pages without images, media and fonts, about 15% faster (default
       on). "page_delay_ms": pause between

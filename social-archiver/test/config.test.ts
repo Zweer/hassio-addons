@@ -6,7 +6,8 @@ describe('loadConfig Instagram (Pixnoy) options', () => {
     const c = loadConfig({}, []);
 
     expect(c.instagram).toMatchObject({
-      concurrency: 2,
+      fullHistory: false,
+      concurrency: 4,
       postDelayMs: 2000,
       migrate: 'off',
       blockMedia: true,
@@ -40,6 +41,12 @@ describe('loadConfig Instagram (Pixnoy) options', () => {
     expect(c.progressIntervalSeconds).toBe(5);
     expect(c.mqtt).toEqual({ url: 'mqtt://broker:1883', username: 'u', password: 'p' });
     expect(loadConfig({ SA_INSTAGRAM_CONCURRENCY: '0' }, []).instagram.concurrency).toBe(1);
+  });
+
+  it('archives the whole history only when asked', () => {
+    expect(loadConfig({ SA_INSTAGRAM_FULL_HISTORY: 'true' }, []).instagram.fullHistory).toBe(true);
+    expect(loadConfig({ SA_INSTAGRAM_FULL_HISTORY: 'false' }, []).instagram.fullHistory).toBe(false);
+    expect(loadConfig({}, []).instagram.fullHistory).toBe(false);
   });
 
   it('turns blockMedia off only when asked', () => {

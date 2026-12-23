@@ -52,7 +52,9 @@ async function runInstagram(
   }
   if (config.byparrUrl === undefined) throw new Error('SA_BYPARR_URL is required for Instagram');
   igLog.info(
-    `start: ${accounts.length} account(s) through Pixnoy, ${config.instagram.concurrency} worker(s), ` +
+    `start: ${accounts.length} account(s) through Pixnoy, ` +
+      `${config.instagram.fullHistory ? 'full history' : 'latest posts only'}, ` +
+      `${config.instagram.concurrency} worker(s), ` +
       `Byparr ${config.byparrUrl}${config.instagram.blockMedia ? ' (block media)' : ''}`,
   );
 
@@ -103,6 +105,7 @@ async function runInstagram(
       progress,
       options: {
         ...DEFAULT_BACKLOG_OPTIONS,
+        fullHistory: config.instagram.fullHistory,
         concurrency: config.instagram.concurrency,
         postDelayMs: config.instagram.postDelayMs,
       },
@@ -139,7 +142,11 @@ async function runInstagram(
     if (outcome.left > 0) notes.left = outcome.left;
     if (outcome.aborted) notes.stopped = true;
 
-    if (config.instagram.migrate !== 'off' && !outcome.aborted) {
+    if (config.instagram.migrate !== 'off' && !config.instagram.fullHistory) {
+      getLogger('migrate').warn(
+        `migrate_legacy=${config.instagram.migrate} ignored: it needs full_history (the whole history has to be archived first)`,
+      );
+    } else if (config.instagram.migrate !== 'off' && !outcome.aborted) {
       progress.setPhase('migrating');
       await reporter.publish();
       await migrateAccounts(accounts, {
@@ -156,7 +163,7 @@ async function runInstagram(
         ? 'error'
         : 'done';
     progress.setPhase(phase);
-    logSummary(outcome, accounts, state);
+    logSummary(outcome, accounts, state, config.instagram.fullHistory);
   } catch (err) {
     progress.setPhase('error');
     progress.setStopReason((err as Error).message);
@@ -169,7 +176,12 @@ async function runInstagram(
 }
 
 /** The end-of-run summary and what the next runs will do. */
-function logSummary(outcome: BacklogOutcome, accounts: string[], state: StateStore): void {
+function logSummary(
+  outcome: BacklogOutcome,
+  accounts: string[],
+  state: StateStore,
+  fullHistory: boolean,
+): void {
   const saved = outcome.accounts.reduce((sum, r) => sum + r.newItems, 0);
   const files = outcome.accounts.reduce((sum, r) => sum + r.newMediaFiles, 0);
   const given = outcome.accounts.reduce((sum, r) => sum + (r.failedItems ?? 0), 0);
@@ -183,6 +195,10 @@ function logSummary(outcome: BacklogOutcome, accounts: string[], state: StateSto
   if (outcome.stopReason || outcome.failedAccounts.length > 0) igLog.warn(line);
   else igLog.info(line);
 
+  if (!fullHistory) {
+    igLog.info('latest posts only: set full_history to archive the whole history');
+    return;
+  }
   const monitoring = accounts.filter((u) => state.account(u).backlogComplete);
   const backlog = accounts.filter(
     (u) => !state.account(u).backlogComplete && !outcome.failedAccounts.includes(u),

@@ -22,7 +22,8 @@ services:
 options:
   instagram:
     accounts: []
-    concurrency: 2
+    full_history: false
+    concurrency: 4
     post_delay_ms: 2000
     block_media: true
     page_delay_ms: 0
@@ -41,6 +42,7 @@ schema:
   instagram:
     accounts:
       - str
+    full_history: bool
     concurrency: int(1,10)
     post_delay_ms: int(0,600000)
     block_media: bool
