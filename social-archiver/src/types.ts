@@ -1,6 +1,6 @@
 /**
  * Source-agnostic types for the multi-source archiver. Every provider
- * (StoryNavigation/Instagram today, Pinterest tomorrow) yields these shapes, so
+ * (Pixnoy/Instagram, Pinterest) yields these shapes, so
  * the orchestration / storage / notification code never depends on the source.
  *
  * The abstraction generalizes instagram-archiver's account→post model into a

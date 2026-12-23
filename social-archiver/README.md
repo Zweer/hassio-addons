@@ -4,7 +4,9 @@ A multi-source media archiver. Archives public content from several social
 sources into a single, browsable `/share` tree, for personal
 inspiration/reference (outfits, landscapes, photography, locations). Runs one
 pass per invocation — trigger it once a day from a HA automation — and sends a
-Discord summary of what was downloaded.
+Discord summary of what was downloaded. The first Instagram pass downloads the
+whole history of each account and can take hours; it reports its progress to
+Home Assistant.
 
 > ⚠️ **Unofficial / personal use.** This addon fetches public content through
 > third-party means. All media belongs to the original authors — use for
@@ -15,7 +17,7 @@ Discord summary of what was downloaded.
 
 | Source | Unit of work | Backed by | Status |
 | --- | --- | --- | --- |
-| `instagram` | a public username → its latest posts | [`@zweer/storynavigation-client`](https://github.com/Zweer/storynavigation-client) (StoryNavigation mirror) | ✅ working |
+| `instagram` | a public username → its whole post history | [`@zweer/pixnoy-client`](https://github.com/Zweer/pixnoy-client) (Pixnoy mirror, Byparr for post pages) | ✅ working |
 | `pinterest` | a search query → its pins + related searches | Pinterest's internal `/resource/BaseSearchResource/get/` JSON endpoint via a Byparr session | ✅ working |
 
 The whole thing is built on a **source-agnostic abstraction** (`src/types.ts`):
@@ -35,9 +37,11 @@ standard addon structure, but is not the center of gravity.
 
 ## What it does
 
-- **Instagram:** polls a configurable list of public profiles, downloading
-  images, videos and carousels + captions and metadata. StoryNavigation exposes
-  the latest ~12 posts per profile, so the archive grows forward over time.
+- **Instagram:** archives the **whole history** of each configured public
+  profile (8000+ posts is fine): images, videos and carousels in full
+  resolution, with captions and metadata. On every later pass it only reads the
+  newest feed pages and downloads what is new. See
+  [Instagram backlog](#instagram-backlog).
 - **Pinterest:** takes a list of seed search queries and, up to a configurable
   `depth`, follows Pinterest's *related searches* breadth-first, archiving each
   query's pins (images and video pins) via Pinterest's internal search endpoint,
@@ -50,7 +54,9 @@ standard addon structure, but is not the center of gravity.
 
 ```
 <output>/
-  instagram/<username>/<YYYY-MM-DD>_<postid>/001.jpg|mp4 + metadata.yaml
+  instagram/<username>/<YYYY-MM-DD>_<pixnoy-post-id>/001.jpg|mp4 + metadata.yaml
+  .social-archiver/instagram/state.json              # resumable backlog state
+  .social-archiver/instagram/<username>.queue.ndjson # discovered post ids
   pinterest/<query-slug>/query.yaml                 # text, depth, provenance, timestamp
   pinterest/<query-slug>/related_searches.yaml       # always written, any depth
   pinterest/<query-slug>/<pinid>/001.jpg|mp4 + metadata.yaml
@@ -63,8 +69,10 @@ bucketed per query. Both share: atomic
 are treated exactly like Instagram mp4s.
 
 The canonical item URL in `metadata.yaml` is **provided by the provider**
-(Instagram: `https://www.instagram.com/p/<id>/`; Pinterest:
-`https://www.pinterest.com/pin/<pinid>/`).
+(Instagram: `https://www.pixnoy.com/it/post/<id>/`, the Pixnoy page, because
+Pixnoy ids are not Instagram shortcodes; Pinterest:
+`https://www.pinterest.com/pin/<pinid>/`). Instagram items carry
+`source: "pixnoy"`; the old StoryNavigation items carry `source: "instagram"`.
 
 ## Pinterest traversal semantics
 
@@ -85,8 +93,8 @@ The canonical item URL in `metadata.yaml` is **provided by the provider**
   keep a pin. Only exact pin ids are matched: the same image re-pinned under a
   different pin id is a different pin and is still downloaded (no perceptual
   hashing).
-- Instagram dedup is by post folder (`<date>_<postid>`) *before* any media
-  download, so already-archived posts are never fetched again.
+- Instagram dedup is by post id (the id in the `<date>_<id>` folder name)
+  *before* any media download, so already-archived posts are never fetched again.
 - `related_searches.yaml` is written for **every** visited query regardless of
   depth.
 
@@ -100,6 +108,12 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | Option | Env var | Notes |
 | --- | --- | --- |
 | `instagram.accounts` | `SA_INSTAGRAM_ACCOUNTS` / `_FILE` | public usernames |
+| `instagram.concurrency` | `SA_INSTAGRAM_CONCURRENCY` | parallel Byparr page loads for post pages (default 2) |
+| `instagram.post_delay_ms` | `SA_INSTAGRAM_POST_DELAY_MS` | pause after each post, per worker (default 2000) |
+| `instagram.page_delay_ms` | `SA_INSTAGRAM_PAGE_DELAY_MS` | pause between feed pages; `0`/unset = 2.5-4 s |
+| `instagram.migrate_legacy` | `SA_INSTAGRAM_MIGRATE` | `off` (default), `dry-run` or `delete`: legacy StoryNavigation folders |
+| `progress_interval_seconds` | `SA_PROGRESS_INTERVAL_SECONDS` | progress log + Home Assistant update period (default 60) |
+| — | `SA_MQTT_URL`, `SA_MQTT_USERNAME`, `SA_MQTT_PASSWORD` | local runs only: MQTT broker for the Home Assistant sensors (on Home Assistant the Supervisor provides it) |
 | `pinterest.queries` | `SA_PINTEREST_QUERIES` / `_FILE` | seed search queries |
 | `pinterest.depth` | `SA_PINTEREST_DEPTH` | 1-based; 0 is an error |
 | `pinterest.max_images` | `SA_PINTEREST_MAX_IMAGES` | pins per query |
@@ -109,15 +123,89 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | `notify_empty` | `SA_NOTIFY_EMPTY` | notify even with nothing new |
 | `output_dir` | `SA_OUTPUT_DIR` | archive root |
 | `max_download_mb` | `SA_MAX_DOWNLOAD_MB` | per-file cap |
-| `byparr_url` | `SA_BYPARR_URL` | FlareSolverr-compatible solver |
+| `byparr_url` | `SA_BYPARR_URL` | FlareSolverr-compatible solver; **required for Instagram** (post pages) |
 | `byparr_timeout_ms` | `SA_BYPARR_TIMEOUT_MS` | app-side solve cap (home-page solve; cold start covered by healthcheck) |
-| `instagram_timeout_ms` | `SA_INSTAGRAM_TIMEOUT_MS` | StoryNavigation per-request timeout (first attempt, ×1.5 per retry; default 60000) |
-| `instagram_retries` | `SA_INSTAGRAM_RETRIES` | retries per request incl. HTTP 500 (default 3) |
-| `retry_passes` | `SA_RETRY_PASSES` | extra passes over accounts that failed or left posts unsaved; only the missing posts are redone (default 1, `0` disables) |
-| `retry_pause_ms` | `SA_RETRY_PAUSE_MS` | pause before each extra pass (default 60000) |
 | `sources` | `SA_SOURCES` | comma-separated: `instagram,pinterest`, `instagram` or `pinterest`; unset/empty = all; unknown names are rejected at startup |
 
-The entry point also accepts CLI flags (they win over `SA_SOURCES`): `--instagram` / `--pinterest` run **only** the named source(s); `--no-instagram` / `--no-pinterest` remove a source from the result. The run fails if no source is left.
+The entry point also accepts CLI flags (they win over `SA_SOURCES`): `--instagram` / `--pinterest` run **only** the named source(s); `--no-instagram` / `--no-pinterest` remove a source from the result. The run fails if no source is left. `--migrate-legacy` (delete) and `--dry-run` (list only) set the migration mode and win over `SA_INSTAGRAM_MIGRATE`.
+
+## Instagram backlog
+
+Instagram goes through [Pixnoy](https://www.pixnoy.com) with
+[`@zweer/pixnoy-client`](https://github.com/Zweer/pixnoy-client). A pass has
+two phases.
+
+1. **Discovery.** Every account's feed is walked page by page (12 posts per
+   page, 2.5-4 s between pages: about 30 minutes for 8000 posts). The cursor
+   and the discovered post ids are saved after every page in
+   `<output>/.social-archiver/instagram/`, so a crash or restart resumes at the
+   same page. An account whose full discovery already finished only re-reads
+   the top of its feed and stops after two pages with nothing new: that is the
+   daily monitoring.
+2. **Download.** One queue across all accounts holds the posts not on disk yet.
+   `instagram.concurrency` workers (default 2) take a post each: load its page
+   through Byparr (5-17 s; the site refuses plain requests for post pages),
+   then download every media file at once, because the signed media URLs expire
+   in about four days. What is on disk is the record of what is done, so a
+   restart rebuilds the queue from the folders. On a rate limit (`429`) every
+   worker backs off and the client asks Byparr for a fresh session. A post that
+   fails three times is left for the next pass; one that is gone from the site
+   counts as done.
+
+Defaults are polite (2 workers, a pause after each post and page). A full
+8000-post account is roughly 20 hours at 2 workers: Byparr time is the cost.
+The run can be stopped at any time (SIGTERM): it finishes the posts in flight
+and keeps its state.
+
+### Progress
+
+Every `progress_interval_seconds` the run logs, per account and globally, the
+percentage, the posts done/total and the ETA:
+
+```
+[progress] @mixeriofficial: 1240/8309 (14.9%), 0 already archived
+[progress] TOTAL downloading: 1240/8309 (14.9%), ETA 18h 40m (2026-12-24T07:51:00.000Z), now @mixeriofficial
+```
+
+The **total** is the posts to download in this pass (everything discovered
+minus what is already archived), over all accounts. The **ETA** is the moving
+average (last 30 posts) of the wall-clock time between two completed posts,
+times the posts left; it is `?` until two posts are done. While discovering,
+Pixnoy gives no post count, so the log shows the posts found so far (and the
+total of the previous discovery as an estimate, once known).
+
+### Home Assistant sensors
+
+When an MQTT broker is available the addon publishes the progress through MQTT
+discovery, the same way as the restic-server addon. The entities are listed in
+[DOCS.md](DOCS.md#home-assistant-sensors-mqtt). On Home Assistant the
+credentials come from the Supervisor (`services: mqtt:want`), so there is
+nothing to configure; locally set `SA_MQTT_URL` (and optionally
+`SA_MQTT_USERNAME` / `SA_MQTT_PASSWORD`).
+
+Why MQTT: the addon is a one-shot job that exits, so the entities must outlive
+the process. MQTT discovery creates real entities (unique ids, one device)
+whose last values are retained. The Supervisor/Core REST API would create
+entities that vanish on restart and would need extra API permissions.
+
+### Migrating from StoryNavigation
+
+The old source wrote `instagram/<user>/<date>_<numeric id>/` folders with
+`source: "instagram"`. There is no id mapping: once an account's backlog is
+complete its old folders are deleted, and a post StoryNavigation had that
+Pixnoy lacks is lost, on purpose. Only folders whose `metadata.yaml` says
+`source: "instagram"` are deleted. Pixnoy folders, folders without readable
+metadata and `.partial` leftovers are never touched. It is done per account,
+never before that account's backlog is complete.
+
+```bash
+node dist/index.mjs --dry-run            # lists what would be deleted
+node dist/index.mjs --migrate-legacy     # deletes it
+```
+
+On Home Assistant set `instagram.migrate_legacy` to `dry-run`, read the log,
+then set it to `delete`. An account that is not complete yet is reported as
+"blocked" (the dry run still lists what is waiting).
 
 ## Development
 
@@ -126,6 +214,7 @@ npm install
 npm run typecheck
 npm run build      # → dist/index.mjs (self-contained, minified)
 npm run dev        # tsx src/index.ts (needs SA_* env / files)
+npm test           # vitest
 ```
 
 See [CHANGELOG.md](CHANGELOG.md) and [DOCS.md](DOCS.md).

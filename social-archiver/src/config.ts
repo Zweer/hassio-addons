@@ -6,9 +6,20 @@
 
 import { readFileSync } from 'node:fs';
 
-/** Instagram source: a list of public usernames. */
+/** What to do with the folders written by the old StoryNavigation source. */
+export type MigrateMode = 'off' | 'dry-run' | 'delete';
+
+/** Instagram source (Pixnoy): the accounts and how hard to push the site. */
 export interface InstagramConfig {
   accounts: string[];
+  /** Parallel Byparr browser loads for post pages (each takes 5-17 s). */
+  concurrency: number;
+  /** Pause (ms) a download worker takes after every post. */
+  postDelayMs: number;
+  /** Pause (ms) between feed pages; unset → the client default (2.5-4 s). */
+  pageDelayMs?: number;
+  /** Delete (or list) legacy StoryNavigation folders once an account is complete. */
+  migrate: MigrateMode;
 }
 
 /** Pinterest source: seed queries + traversal controls. */
@@ -47,7 +58,7 @@ export interface Config {
   maxDownloadBytes?: number;
   /**
    * Byparr (FlareSolverr-compatible) base URL used to clear Cloudflare
-   * challenges (StoryNavigation + Pinterest). Optional, no default.
+   * challenges (Pixnoy post pages + Pinterest). Required for Instagram.
    */
   byparrUrl?: string;
   /**
@@ -56,20 +67,13 @@ export interface Config {
    * cold-start solve (the stealth browser can take 2-3 min under load).
    */
   byparrTimeoutMs?: number;
+  /** Seconds between progress log lines and Home Assistant updates. */
+  progressIntervalSeconds: number;
   /**
-   * StoryNavigation per-request timeout (ms) for the first attempt; it grows
-   * on each retry. The site regularly takes 20-90s to answer.
+   * Manual MQTT broker for the Home Assistant sensors (local runs). On Home
+   * Assistant the Supervisor provides the broker and this stays unset.
    */
-  instagramTimeoutMs: number;
-  /** Retries per Instagram request for transient failures (incl. HTTP 500). */
-  instagramRetries: number;
-  /**
-   * Extra passes over Instagram accounts whose fetch or post saves failed in
-   * the previous pass (0 disables the second pass).
-   */
-  retryPasses: number;
-  /** Pause (ms) before each extra pass, giving the site time to recover. */
-  retryPauseMs: number;
+  mqtt?: { url: string; username?: string; password?: string };
 }
 
 /** Thrown when the config is invalid; the orchestrator fails fast on this. */
@@ -200,10 +204,40 @@ export function applySourceFlags(sources: SourceName[], argv: string[]): SourceN
   return result;
 }
 
+const MIGRATE_MODES: readonly MigrateMode[] = ['off', 'dry-run', 'delete'];
+
+function parseMigrate(raw: string | undefined): MigrateMode {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '') return 'off';
+  if (!(MIGRATE_MODES as readonly string[]).includes(value)) {
+    throw new ConfigError(
+      `SA_INSTAGRAM_MIGRATE must be one of ${MIGRATE_MODES.join(', ')} (got "${raw}").`,
+    );
+  }
+  return value as MigrateMode;
+}
+
+/**
+ * Pull the migration flags out of argv: `--migrate-legacy` (delete) and
+ * `--dry-run` (list only; alone it implies `--migrate-legacy`). Returns the
+ * mode they ask for (undefined → none given) and the remaining arguments.
+ */
+export function extractMigrateFlags(argv: string[]): {
+  migrate: MigrateMode | undefined;
+  rest: string[];
+} {
+  const rest = argv.filter((a) => a !== '--migrate-legacy' && a !== '--dry-run');
+  const dryRun = argv.includes('--dry-run');
+  const migrate = dryRun ? 'dry-run' : argv.includes('--migrate-legacy') ? 'delete' : undefined;
+  return { migrate, rest };
+}
+
 export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
   argv: string[] = process.argv.slice(2),
 ): Config {
+  const flags = extractMigrateFlags(argv);
+  argv = flags.rest;
   const accounts = resolveList(env, 'SA_INSTAGRAM_ACCOUNTS_FILE', 'SA_INSTAGRAM_ACCOUNTS');
   const queries = resolveList(env, 'SA_PINTEREST_QUERIES_FILE', 'SA_PINTEREST_QUERIES');
 
@@ -232,7 +266,12 @@ export function loadConfig(
 
   const config: Config = {
     sources: applySourceFlags(parseSources(env.SA_SOURCES), argv),
-    instagram: { accounts },
+    instagram: {
+      accounts,
+      concurrency: Math.max(1, parseInt10(env.SA_INSTAGRAM_CONCURRENCY, 2)),
+      postDelayMs: Math.max(0, parseInt10(env.SA_INSTAGRAM_POST_DELAY_MS, 2000)),
+      migrate: flags.migrate ?? parseMigrate(env.SA_INSTAGRAM_MIGRATE),
+    },
     pinterest: {
       queries,
       depth,
@@ -242,10 +281,7 @@ export function loadConfig(
     requestDelayMs: parseInt10(env.SA_REQUEST_DELAY_MS, 1500),
     notifyEmpty: parseBool(env.SA_NOTIFY_EMPTY, false),
     outputDir: (env.SA_OUTPUT_DIR ?? '/share/social-archiver').trim(),
-    instagramTimeoutMs: Math.max(1000, parseInt10(env.SA_INSTAGRAM_TIMEOUT_MS, 60_000)),
-    instagramRetries: Math.max(0, parseInt10(env.SA_INSTAGRAM_RETRIES, 3)),
-    retryPasses: Math.max(0, parseInt10(env.SA_RETRY_PASSES, 1)),
-    retryPauseMs: Math.max(0, parseInt10(env.SA_RETRY_PAUSE_MS, 60_000)),
+    progressIntervalSeconds: Math.max(5, parseInt10(env.SA_PROGRESS_INTERVAL_SECONDS, 60)),
   };
 
   const webhook = env.SA_DISCORD_WEBHOOK_URL?.trim();
@@ -259,6 +295,27 @@ export function loadConfig(
 
   const byparr = env.SA_BYPARR_URL?.trim();
   if (byparr) config.byparrUrl = byparr;
+
+  const pageDelay = parseInt10(env.SA_INSTAGRAM_PAGE_DELAY_MS, 0);
+  if (pageDelay > 0) config.instagram.pageDelayMs = pageDelay;
+
+  const mqttUrl = env.SA_MQTT_URL?.trim();
+  if (mqttUrl) {
+    config.mqtt = { url: mqttUrl };
+    if (env.SA_MQTT_USERNAME) config.mqtt.username = env.SA_MQTT_USERNAME;
+    if (env.SA_MQTT_PASSWORD) config.mqtt.password = env.SA_MQTT_PASSWORD;
+  }
+
+  // Post pages are only reachable through a Byparr browser load.
+  if (
+    config.sources.includes('instagram') &&
+    accounts.length > 0 &&
+    config.byparrUrl === undefined
+  ) {
+    throw new ConfigError(
+      'SA_BYPARR_URL is required for Instagram: Pixnoy post pages can only be loaded through Byparr.',
+    );
+  }
 
   const byparrTimeout = env.SA_BYPARR_TIMEOUT_MS?.trim();
   if (byparrTimeout) {

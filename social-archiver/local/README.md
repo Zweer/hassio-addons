@@ -7,7 +7,7 @@
 
 ## Why
 
-Both sources sit behind a Cloudflare managed challenge (StoryNavigation for
+Both sources sit behind a Cloudflare managed challenge (Pixnoy post pages for
 Instagram; Pinterest for its internal search endpoint), so the archiver needs a
 reachable [Byparr](https://github.com/ThePhaseless/Byparr) solver. Byparr runs a
 real stealth browser and wants ~1 GB of RAM plus fast scratch storage — an
@@ -79,7 +79,8 @@ Layout on disk:
 
 ```
 <output>/
-  instagram/<username>/<YYYY-MM-DD>_<postid>/001.jpg|mp4 + metadata.yaml
+  instagram/<username>/<YYYY-MM-DD>_<pixnoy-post-id>/001.jpg|mp4 + metadata.yaml
+  .social-archiver/instagram/    # resumable backlog state (cursors, queues)
   pinterest/<query-slug>/query.yaml
   pinterest/<query-slug>/related_searches.yaml
   pinterest/<query-slug>/<pinid>/001.jpg|mp4 + metadata.yaml
@@ -120,7 +121,14 @@ are rejected at startup). Other handy `make` targets: `make down` (stop and remo
 ## Sources
 
 - **Instagram** — one public username per line in `accounts.txt`. Wins over any
-  `SA_INSTAGRAM_ACCOUNTS`.
+  `SA_INSTAGRAM_ACCOUNTS`. The whole history of each account is archived (hours
+  the first time; stop it with Ctrl+C and `make run` again to resume). The
+  progress is logged every `SA_PROGRESS_INTERVAL_SECONDS`; to also get Home
+  Assistant sensors set `SA_MQTT_URL` in `.env` (see the addon
+  [DOCS](../DOCS.md#home-assistant-sensors-mqtt)).
+  `make run MIGRATE=dry-run` lists the old StoryNavigation folders that would
+  be deleted once an account is complete; `make run MIGRATE=delete` deletes
+  them.
 - **Pinterest** — one search query per line in `queries.txt`. Traversal is
   controlled by `SA_PINTEREST_DEPTH` (1 = seeds only), `SA_PINTEREST_MAX_IMAGES`
   (pins per query) and the required `SA_PINTEREST_MAX_QUERIES` (total cap).

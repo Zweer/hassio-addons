@@ -158,13 +158,55 @@ export class Storage {
 
   /** True if a post is already fully archived (dedup by folder existence). */
   isAccountItemArchived(userName: string, item: IngestItem): boolean {
-    return existsSync(join(this.accountDir(userName), this.postFolderName(item)));
+    return this.accountArchivedIds(userName).has(item.id);
+  }
+
+  /** Per-account index of archived post ids, built from one directory scan. */
+  private readonly accountIndex = new Map<string, Set<string>>();
+
+  /**
+   * Ids of the posts already archived for an account: committed folders named
+   * `<YYYY-MM-DD>_<id>` (`.partial` leftovers do not count). Scanned once, then
+   * kept current by {@link saveAccountItem}. Matching on the id alone, not the
+   * whole folder name, keeps dedup stable if a post's date prefix changes.
+   */
+  accountArchivedIds(userName: string): Set<string> {
+    const cached = this.accountIndex.get(userName);
+    if (cached) return cached;
+    const ids = new Set<string>();
+    for (const folder of this.listAccountFolders(userName)) {
+      const m = /^\d{4}-\d{2}-\d{2}_(.+)$/.exec(folder);
+      if (m) ids.add(m[1]);
+    }
+    this.accountIndex.set(userName, ids);
+    return ids;
+  }
+
+  /** Committed post folders of an account (names only, no `.partial`). */
+  listAccountFolders(userName: string): string[] {
+    const dir = this.accountDir(userName);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.endsWith('.partial'))
+      .map((e) => e.name);
+  }
+
+  /** Absolute path of a post folder of an account. */
+  accountFolderPath(userName: string, folder: string): string {
+    return join(this.accountDir(userName), folder);
+  }
+
+  /** Forget the cached id index of an account (after folders were deleted). */
+  resetAccountIndex(userName: string): void {
+    this.accountIndex.delete(userName);
   }
 
   /** Download + persist an Instagram post. */
   async saveAccountItem(userName: string, item: IngestItem): Promise<SavedItem> {
     const finalFolder = join(this.accountDir(userName), this.postFolderName(item));
-    return this.commitItem(finalFolder, item);
+    const saved = await this.commitItem(finalFolder, item);
+    this.accountArchivedIds(userName).add(item.id);
+    return saved;
   }
 
   // ─── Pinterest layout ──────────────────────────────────────────────────

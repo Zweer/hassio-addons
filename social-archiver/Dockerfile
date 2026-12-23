@@ -22,7 +22,7 @@ LABEL \
     io.hass.type="app" \
     io.hass.arch="${BUILD_ARCH}" \
     io.hass.name="Social Archiver" \
-    io.hass.description="Archives public Instagram profiles and Pinterest searches to /share"
+    io.hass.description="Archives public Instagram profiles (full history) and Pinterest searches to /share"
 
 # Alpine uses apk. jq → parse options.json in run.sh; ca-certificates → HTTPS.
 # bash → run.sh uses bash-isms; Alpine ships only ash by default.

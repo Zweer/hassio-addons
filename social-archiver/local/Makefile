@@ -22,6 +22,11 @@ $(error Conflicting source variables: both sources are excluded/selected away)
 endif
 SOURCES_ENV := $(if $(PICK_INSTAGRAM),SA_SOURCES=instagram )$(if $(PICK_PINTEREST),SA_SOURCES=pinterest )
 
+# Legacy StoryNavigation folders: `make run MIGRATE=dry-run` lists what would be
+# deleted, `make run MIGRATE=delete` deletes it. Per account, only once that
+# account's backlog is complete. Maps to SA_INSTAGRAM_MIGRATE.
+MIGRATE_ENV := $(if $(MIGRATE),SA_INSTAGRAM_MIGRATE=$(MIGRATE) )
+
 .PHONY: run build logs down
 
 ## run: rebuild archiver -> Byparr -> one archive pass -> whole stack exits
@@ -36,7 +41,7 @@ SOURCES_ENV := $(if $(PICK_INSTAGRAM),SA_SOURCES=instagram )$(if $(PICK_PINTERES
 # "error mounting ... no such file or directory" (exit 127).
 run:
 	$(COMPOSE) rm -f archiver
-	$(SOURCES_ENV)$(COMPOSE) up --build $(RUN_FLAGS)
+	$(SOURCES_ENV)$(MIGRATE_ENV)$(COMPOSE) up --build $(RUN_FLAGS)
 
 ## build: rebuild the archiver image without running a pass
 build:

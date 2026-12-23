@@ -2,7 +2,9 @@
 
 This addon archives public content from multiple social sources into `/share`.
 It runs **one pass per invocation** and exits — schedule it from a Home
-Assistant automation (e.g. once a day).
+Assistant automation (e.g. once a day). The very first Instagram pass archives
+the whole history of every account and can take many hours; later passes only
+fetch what is new.
 
 > The primary real-world usage is the `local/` Docker Compose flow on a PC, not
 > the Home Assistant runtime. See [`local/README.md`](local/README.md).
@@ -22,6 +24,10 @@ instagram:
   accounts:
     - nasa
     - natgeo
+  concurrency: 2        # parallel Byparr page loads (each 5-17 s)
+  post_delay_ms: 2000   # pause after each post, per worker
+  page_delay_ms: 0      # feed pages; 0 = 2.5-4 s
+  migrate_legacy: "off" # off | dry-run | delete (old StoryNavigation folders)
 pinterest:
   queries:
     - "boardroom outfit women 2026"
@@ -36,16 +42,18 @@ output_dir: "/share/social-archiver"
 max_download_mb: 50
 byparr_url: "http://byparr:8191"
 byparr_timeout_ms: 45000
-instagram_timeout_ms: 60000
-instagram_retries: 3
-retry_passes: 1
-retry_pause_ms: 60000
+progress_interval_seconds: 60
 sources: []   # empty = all; or e.g. [instagram]
 ```
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `instagram.accounts` | list of str | `[]` | Public Instagram usernames. |
+| `instagram.accounts` | list of str | `[]` | Public Instagram usernames. The whole history of each is archived. |
+| `instagram.concurrency` | int 1-10 | `2` | Parallel Byparr page loads for post pages. Each load takes 5-17 s; raise it with care, the site rate limits. |
+| `instagram.post_delay_ms` | int | `2000` | Pause a worker takes after each post. |
+| `instagram.page_delay_ms` | int | `0` | Pause between feed pages. `0` keeps the default of 2.5-4 s. |
+| `instagram.migrate_legacy` | `off` / `dry-run` / `delete` | `off` | What to do with the folders of the old StoryNavigation source, per account and only once that account's backlog is complete. See [Migration](#migrating-from-storynavigation). |
+| `progress_interval_seconds` | int 5-3600 | `60` | How often the progress is logged and published to Home Assistant. |
 | `pinterest.queries` | list of str | `[]` | Seed Pinterest search queries. |
 | `pinterest.depth` | int ≥ 1 | `1` | Levels to include (1-based). `0` fails fast. |
 | `pinterest.max_images` | int | `50` | Pins archived per query. |
@@ -55,25 +63,107 @@ sources: []   # empty = all; or e.g. [instagram]
 | `discord_webhook_url` | url | — | Optional run-summary webhook. |
 | `output_dir` | str | `/share/social-archiver` | Archive root. |
 | `max_download_mb` | int | — | Per-file download cap (MB). |
-| `byparr_url` | url | — | FlareSolverr-compatible solver base URL. |
+| `byparr_url` | url | — | FlareSolverr-compatible solver base URL. **Required when Instagram accounts are set**: Pixnoy post pages can only be loaded through Byparr. |
 | `byparr_timeout_ms` | int | — | App-side cap per solve. Pinterest solves the fast-settling home page; the slow cold start is covered by the compose healthcheck, so this can stay low. |
-| `instagram_timeout_ms` | int | `60000` | StoryNavigation per-request timeout for the first attempt; it grows ×1.5 on each retry (the site often takes 20-90s). |
-| `instagram_retries` | int | `3` | Retries per Instagram request for transient failures, including HTTP 500. |
-| `retry_passes` | int | `1` | Extra passes over Instagram accounts whose read failed or that left posts unsaved (`0` disables). A retry only redoes the missing posts; an account is reported as "Recovered on retry" only if it ended fully OK. |
-| `retry_pause_ms` | int | `60000` | Pause before each extra pass. |
 | `sources` | list of `instagram` / `pinterest` | `[]` | Sources a run archives; empty = all. Passed as `SA_SOURCES` (comma-separated). |
 
 ## Output
 
 See the layout and traversal semantics in the main
-[README](README.md#storage-layout). In short: Instagram uses a per-post layout;
+[README](README.md#storage-layout). In short: Instagram uses a per-post layout
+(`<date>_<pixnoy id>`, `source: pixnoy`);
 Pinterest gets a per-query bucket with `query.yaml`, `related_searches.yaml`,
 and one folder per pin.
 
 ## Sources
 
-- **Instagram:** public profiles via the StoryNavigation mirror (latest ~12
-  posts per profile), behind a Byparr session.
+- **Instagram:** public profiles via the [Pixnoy](https://www.pixnoy.com)
+  mirror: the whole post history, then the new posts on each later pass.
+  Feed pages need no Byparr; each post page does (one browser load per post).
+  Details in the [README](README.md#instagram-backlog).
 - **Pinterest:** search queries via the internal
   `/resource/BaseSearchResource/get/` JSON endpoint behind a Byparr session,
   following related searches breadth-first up to the configured `depth`.
+
+## The first Instagram pass
+
+1. Add the accounts and `byparr_url`, start the addon. It first discovers every
+   account (about 30 minutes per 8000 posts), then downloads from one queue.
+   Expect roughly 20 hours per 8000-post account at the default 2 workers.
+2. Follow it in the addon log or in the Home Assistant sensors below.
+3. You can stop it (and start it again) at any time: the cursor, the
+   discovered posts and the downloaded folders are all kept, and the next start
+   continues where it stopped.
+4. Run it daily afterwards. A pass over an up-to-date account takes a few
+   minutes.
+
+Failures: a post that fails three times in one pass is left for the next pass.
+A post that is gone from Pixnoy is counted as done.
+
+## Home Assistant sensors (MQTT)
+
+If an MQTT broker is available (for example the Mosquitto broker app) the addon
+publishes the progress of the Instagram run through
+[MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery),
+with the standard `homeassistant` prefix. The broker credentials are requested
+from the Supervisor (`services: mqtt:want`): there is no MQTT option to fill in.
+Without a broker the addon works as before and says so in the log. After
+installing a broker, restart the addon.
+
+A device **Social Archiver** appears with these entities:
+
+| Entity | State |
+|--------|-------|
+| `sensor.social_archiver_instagram_status` | `idle`, `discovering`, `downloading`, `migrating`, `done` or `error` |
+| `sensor.social_archiver_instagram_progress` | global percentage (0-100) |
+| `sensor.social_archiver_instagram_eta` | expected finish time (timestamp), unknown until the pace is known |
+| `sensor.social_archiver_instagram_time_remaining` | minutes left at the current pace |
+| `sensor.social_archiver_instagram_posts_done` | posts downloaded in this pass |
+| `sensor.social_archiver_instagram_posts_total` | posts to download in this pass, all accounts |
+| `sensor.social_archiver_instagram_posts_failed` | posts given up in this pass |
+| `sensor.social_archiver_instagram_current_account` | account being processed (`none` when idle) |
+| `sensor.social_archiver_instagram_<account>_progress` | percentage of one account; attributes `done`, `total`, `failed`, `already_archived`, `discovered`, `discovery_done` |
+
+The percentage is `done / total`, where `total` is every post discovered for the
+accounts minus the ones already archived. The ETA is the moving average of the
+time between completed posts, times the posts left. Usernames with characters
+other than letters, digits, `_` and `-` (for example `a.b`) get those replaced
+in entity ids (`a_b`).
+
+Values are retained and published every `progress_interval_seconds`. The addon
+is a one-shot job: when it ends cleanly the sensors keep their final values
+(`done` and 100 %). They go `unavailable` only if the addon dies without closing
+(MQTT last will). Accounts removed from `instagram.accounts` lose their sensors
+at the next start. Messages carry no password and the log never prints one.
+
+Locally (no Supervisor) set `SA_MQTT_URL=mqtt://host:1883` (and optionally
+`SA_MQTT_USERNAME` / `SA_MQTT_PASSWORD`).
+
+## Migrating from StoryNavigation
+
+Older versions archived Instagram through StoryNavigation, with
+`<date>_<numeric id>` folders. Pixnoy uses its own ids, so the two cannot be
+matched: when an account's Pixnoy backlog is complete, the old folders of that
+account are simply deleted (a post only StoryNavigation had is lost).
+
+1. Let the first pass finish (status `done`, the account at 100 %).
+2. Set `instagram.migrate_legacy` to `dry-run`, start the addon and read the log:
+   it lists, per account, the legacy folders it would delete. An account whose
+   backlog is not complete is listed as `blocked` and nothing is deleted.
+3. Set it to `delete` and run again. Then set it back to `off`.
+
+Only folders whose `metadata.yaml` says `source: "instagram"` are deleted.
+Pixnoy folders (`source: "pixnoy"`), folders without readable metadata and
+`.partial` leftovers are never touched. Locally the same is
+`node dist/index.mjs --dry-run` and `node dist/index.mjs --migrate-legacy`.
+
+## Troubleshooting
+
+- *"SA_BYPARR_URL is required for Instagram"*: set `byparr_url`.
+- *Log keeps saying "rate limited, all workers pause"*: Pixnoy is throttling.
+  Lower `instagram.concurrency` to 1 and raise `instagram.post_delay_ms` and
+  `instagram.page_delay_ms`.
+- *"no Home Assistant sensors: …"*: no MQTT broker is available; the run is
+  unaffected.
+- *An account says `blocked` in the migration*: its backlog is not complete;
+  run another pass (posts that failed are retried).
