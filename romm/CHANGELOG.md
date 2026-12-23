@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/Zweer/hassio-addons/compare/romm-v0.1.5...romm-v0.1.6) (2026-12-23)
+
+
+### Bug Fixes
+
+* **romm:** shared log format for the startup lines ([dcfda18](https://github.com/Zweer/hassio-addons/commit/dcfda185779320185fb22b4d111d3d52a9d24d6e))
+
 ## [0.1.5](https://github.com/Zweer/hassio-addons/compare/romm-v0.1.4...romm-v0.1.5) (2026-12-11)
 
 
