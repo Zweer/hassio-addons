@@ -40,6 +40,7 @@ ENV HOME=/data/home \
     KIROCREW_ALLOW_UNSANDBOXED=1
 RUN usermod -d /data/home kirocrew
 
+COPY --chmod=644 log.sh /log.sh
 COPY --chmod=755 run.sh /run.sh
 COPY --chmod=755 rootfs/usr/local/bin/ /usr/local/bin/
 COPY --chmod=644 apply_options.py /usr/local/lib/kirocrew-addon/apply_options.py
