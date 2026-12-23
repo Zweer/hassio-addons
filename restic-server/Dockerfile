@@ -23,6 +23,7 @@ RUN apk add --no-cache \
 # restic is a static binary: reuse the pinned upstream image instead of apk's.
 COPY --from=restic /usr/bin/restic /usr/bin/restic
 
+COPY --chmod=644 log.sh /log.sh
 COPY --chmod=755 run.sh /run.sh
 COPY --chmod=755 status.sh /status.sh
 

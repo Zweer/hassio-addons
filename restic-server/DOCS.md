@@ -190,6 +190,18 @@ The repository password (`RESTIC_PASSWORD_FILE`) is different from the REST
 password; set the same repository password in that user's `repository_password`
 so the Pi can prune. Keep a copy of it offline: lost password means lost data.
 
+## Logs
+
+The addon's own lines use the format shared by every addon of this repository:
+
+```
+2026-12-23 04:30:00 CET INFO  [restic-server] [nidorino] prune: starting
+2026-12-23 04:31:12 CET ERROR [restic-server] [nidorino] check: FAILED (see output above)
+```
+
+Local time, a coloured level, the message. The output of `rest-server` and
+`restic` itself is passed through unchanged.
+
 ## Troubleshooting
 
 - *"No users configured"*: add at least one entry to `users` and restart.

@@ -28,14 +28,11 @@ SCHEDULER_POLL="${SCHEDULER_POLL:-30}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- Logging ------------------------------------------------------------------
-_log() {
-    local level="$1"; shift
-    printf '%s [restic-server] %-6s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "${level}" "$*"
-}
-info()  { _log INFO "$@"; }
-warn()  { _log WARN "$@"; }
-error() { _log ERROR "$@" >&2; }
-die()   { error "$@"; exit 1; }
+# Shared format (see shared/log.sh in the repository):
+#   "2026-12-23 04:30:00 CET INFO  [restic-server] Prune: done"
+LOG_TAG="restic-server"
+# shellcheck source=log.sh
+. "${SCRIPT_DIR}/log.sh"
 
 opt() { jq -r --arg k "$1" --arg d "${2:-}" 'if .[$k] == null then $d else .[$k] end | tostring' "${OPTIONS_FILE}"; }
 
@@ -49,26 +46,26 @@ STALE_HOURS="$(opt stale_hours 26)"
 
 # --- Validation ---------------------------------------------------------------
 if ! [[ "${PRUNE_TIME}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
-    die "Invalid 'prune_time' '${PRUNE_TIME}': expected HH:MM (24h)."
+    log_die "Invalid 'prune_time' '${PRUNE_TIME}': expected HH:MM (24h)."
 fi
 if [ ! -e "/usr/share/zoneinfo/${TIMEZONE}" ]; then
-    die "Unknown 'timezone' '${TIMEZONE}'."
+    log_die "Unknown 'timezone' '${TIMEZONE}'."
 fi
 if ! [[ "${STATUS_INTERVAL}" =~ ^[0-9]+$ ]] || [ "${STATUS_INTERVAL}" -lt 1 ] || [ "${STATUS_INTERVAL}" -gt 1440 ]; then
-    die "Invalid 'status_interval_minutes' '${STATUS_INTERVAL}': expected a number of minutes between 1 and 1440."
+    log_die "Invalid 'status_interval_minutes' '${STATUS_INTERVAL}': expected a number of minutes between 1 and 1440."
 fi
 if ! [[ "${STALE_HOURS}" =~ ^[0-9]+$ ]] || [ "${STALE_HOURS}" -lt 1 ] || [ "${STALE_HOURS}" -gt 8760 ]; then
-    die "Invalid 'stale_hours' '${STALE_HOURS}': expected a number of hours between 1 and 8760."
+    log_die "Invalid 'stale_hours' '${STALE_HOURS}': expected a number of hours between 1 and 8760."
 fi
 
 # users: list of { username, password, repository_password }. Validate every
 # entry before touching anything; never print a password.
 if [ "$(jq -r '(.users // []) | type' "${OPTIONS_FILE}")" != "array" ]; then
-    die "The 'users' option must be a list."
+    log_die "The 'users' option must be a list."
 fi
 USER_COUNT="$(jq -r '(.users // []) | length' "${OPTIONS_FILE}")"
 if [ "${USER_COUNT}" -lt 1 ]; then
-    die "No users configured. Add at least one entry to the 'users' option (username, password, repository_password) in the addon configuration, then start the addon again."
+    log_die "No users configured. Add at least one entry to the 'users' option (username, password, repository_password) in the addon configuration, then start the addon again."
 fi
 
 user_field() { jq -r --argjson i "$1" --arg k "$2" '.users[$i][$k] // "" | tostring' "${OPTIONS_FILE}"; }
@@ -80,18 +77,18 @@ for ((i = 0; i < USER_COUNT; i++)); do
     u="$(user_field "${i}" username)"
     n=$((i + 1))
     if ! [[ "${u}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
-        die "User #${n}: invalid 'username': use letters, digits, '.', '_' or '-', starting with a letter or digit (max 64 chars)."
+        log_die "User #${n}: invalid 'username': use letters, digits, '.', '_' or '-', starting with a letter or digit (max 64 chars)."
     fi
     if [ -n "${SEEN[${u}]:-}" ]; then
-        die "User #${n}: duplicate username '${u}'. Usernames must be unique."
+        log_die "User #${n}: duplicate username '${u}'. Usernames must be unique."
     fi
     SEEN["${u}"]=1
     pw="$(user_field "${i}" password)"
     if [ -z "${pw}" ]; then
-        die "User '${u}': the 'password' option is empty. Set a REST password for this user in the addon configuration, then start the addon again."
+        log_die "User '${u}': the 'password' option is empty. Set a REST password for this user in the addon configuration, then start the addon again."
     fi
     if [ "$(printf '%s' "${pw}" | wc -c)" -gt 72 ]; then
-        die "User '${u}': the 'password' option is longer than 72 bytes (bcrypt limit)."
+        log_die "User '${u}': the 'password' option is longer than 72 bytes (bcrypt limit)."
     fi
     USERNAMES+=("${u}")
     PASSWORDS+=("${pw}")
@@ -109,10 +106,10 @@ for ((i = 0; i < USER_COUNT; i++)); do
     # -c creates (truncates) the file: only for the first user.
     if [ "${i}" -eq 0 ]; then flags="-iBc"; fi
     printf '%s' "${PASSWORDS[i]}" | htpasswd "${flags}" "${HTPASSWD_FILE}" "${u}" >/dev/null 2>&1 \
-        || die "Could not generate the htpasswd entry for user '${u}'."
+        || log_die "Could not generate the htpasswd entry for user '${u}'."
 done
 unset PASSWORDS
-info "Auth: htpasswd generated for ${USER_COUNT} user(s): ${USERNAMES[*]}."
+log_info "Auth: htpasswd generated for ${USER_COUNT} user(s): ${USERNAMES[*]}."
 
 # --- Repository password files (root-only, one per user) ----------------------
 # Used by the scheduled prune/check and by the status publisher (READ_USERS).
@@ -122,14 +119,14 @@ rm -rf "${REPO_PW_DIR}"
 mkdir -p "${REPO_PW_DIR}"
 chmod 700 "${REPO_PW_DIR}"
 if [ "${PRUNE_ENABLED}" != "true" ]; then
-    info "Scheduled prune is disabled (prune_enabled: false)."
+    log_info "Scheduled prune is disabled (prune_enabled: false)."
 fi
 for ((i = 0; i < USER_COUNT; i++)); do
     u="${USERNAMES[i]}"
     rpw="$(user_field "${i}" repository_password)"
     if [ -z "${rpw}" ]; then
         if [ "${PRUNE_ENABLED}" = "true" ]; then
-            warn "User '${u}': scheduled prune DISABLED, 'repository_password' is empty. Set it to the restic repository password to enable forget/prune/check for this user."
+            log_warn "User '${u}': scheduled prune DISABLED, 'repository_password' is empty. Set it to the restic repository password to enable forget/prune/check for this user."
         fi
         continue
     fi
@@ -151,12 +148,12 @@ unset rpw
 run_restic() {
     # $1 = user, $2 = label, rest = restic args
     local user="$1" label="$2"; shift 2
-    info "[${user}] ${label}: starting"
+    log_info "[${user}] ${label}: starting"
     # pipefail makes the pipeline fail when restic fails.
     if RESTIC_PASSWORD_FILE="${REPO_PW_DIR}/${user}" restic --no-cache -r "${DATA_DIR}/${user}" "$@" 2>&1 | sed 's/^/    /'; then
-        info "[${user}] ${label}: OK"; return 0
+        log_info "[${user}] ${label}: OK"; return 0
     fi
-    error "[${user}] ${label}: FAILED (see output above)"
+    log_error "[${user}] ${label}: FAILED (see output above)"
     return 1
 }
 
@@ -164,7 +161,7 @@ maintenance() {
     local dow="$1" user rc
     for user in "${PRUNE_USERS[@]}"; do
         if [ ! -f "${DATA_DIR}/${user}/config" ]; then
-            warn "[${user}] Maintenance skipped: no restic repository at '${DATA_DIR}/${user}' yet (run 'restic init' from the client first)."
+            log_warn "[${user}] Maintenance skipped: no restic repository at '${DATA_DIR}/${user}' yet (run 'restic init' from the client first)."
             continue
         fi
         rc=0
@@ -182,7 +179,7 @@ maintenance() {
 
 scheduler() {
     local last_day="" now day dow
-    info "Scheduler: prune daily at ${PRUNE_TIME} ${TIMEZONE}, check every Sunday after the prune, for: ${PRUNE_USERS[*]}."
+    log_info "Scheduler: prune daily at ${PRUNE_TIME} ${TIMEZONE}, check every Sunday after the prune, for: ${PRUNE_USERS[*]}."
     while true; do
         now="$(TZ="${TIMEZONE}" date '+%H:%M')"
         day="$(TZ="${TIMEZONE}" date '+%Y-%m-%d')"
@@ -216,13 +213,13 @@ if [ "${#PRUNE_USERS[@]}" -gt 0 ]; then
     scheduler &
     SCHED_PID=$!
 elif [ "${PRUNE_ENABLED}" = "true" ]; then
-    warn "Scheduled prune is not running: no user has a 'repository_password'."
+    log_warn "Scheduled prune is not running: no user has a 'repository_password'."
 fi
 
 # --- rest-server --------------------------------------------------------------
 RS_PID=""
 cleanup() {
-    info "Stopping..."
+    log_info "Stopping..."
     [ -n "${RS_PID}" ] && kill "${RS_PID}" 2>/dev/null || true
     if [ -n "${SCHED_PID}" ]; then
         pkill -P "${SCHED_PID}" 2>/dev/null || true
@@ -233,9 +230,9 @@ cleanup() {
 }
 trap cleanup TERM INT
 
-info "Data: ${DATA_DIR} (one repository per user: ${DATA_DIR}/<username>)"
-info "Mode: append-only, private repositories."
-info "Listening on http://${LISTEN}/<username>/ (container port; host port is set in the addon Network section)."
+log_info "Data: ${DATA_DIR} (one repository per user: ${DATA_DIR}/<username>)"
+log_info "Mode: append-only, private repositories."
+log_info "Listening on http://${LISTEN}/<username>/ (container port; host port is set in the addon Network section)."
 
 rest-server \
     --path "${DATA_DIR}" \
@@ -247,7 +244,7 @@ RS_PID=$!
 rc=0
 wait "${RS_PID}" || rc=$?
 RS_PID=""
-error "rest-server exited (code ${rc}); stopping so Home Assistant can restart the addon."
+log_error "rest-server exited (code ${rc}); stopping so Home Assistant can restart the addon."
 if [ -n "${SCHED_PID}" ]; then
     pkill -P "${SCHED_PID}" 2>/dev/null || true
     kill "${SCHED_PID}" 2>/dev/null || true
