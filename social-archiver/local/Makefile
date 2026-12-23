@@ -27,6 +27,18 @@ SOURCES_ENV := $(if $(PICK_INSTAGRAM),SA_SOURCES=instagram )$(if $(PICK_PINTERES
 # account's backlog is complete. Maps to SA_INSTAGRAM_MIGRATE.
 MIGRATE_ENV := $(if $(MIGRATE),SA_INSTAGRAM_MIGRATE=$(MIGRATE) )
 
+# Byparr: by default the shared one (SA_BYPARR_URL in .env, else the VPS).
+# `make run BYPARR=local` starts the local Byparr service (compose profile
+# `byparr`), waits for it to be healthy and points the archiver at it.
+BYPARR_ENV := $(if $(filter local,$(BYPARR)),COMPOSE_PROFILES=byparr SA_BYPARR_URL=http://byparr:8191 )
+
+# Time zone of the host, as an IANA name (Europe/Rome, UTC, ...): what the
+# system clock really uses (timedatectl, else the /etc/localtime symlink).
+# /etc/timezone is not trusted: it can disagree with /etc/localtime. Node needs
+# the name (TZ), not just the zone file, to print local times.
+HOST_TZ := $(shell timedatectl show -p Timezone --value 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed 's|.*zoneinfo/||')
+TZ_ENV := $(if $(HOST_TZ),TZ=$(HOST_TZ) )
+
 .PHONY: run build logs down
 
 ## run: rebuild archiver -> Byparr -> one archive pass -> whole stack exits
@@ -41,7 +53,7 @@ MIGRATE_ENV := $(if $(MIGRATE),SA_INSTAGRAM_MIGRATE=$(MIGRATE) )
 # "error mounting ... no such file or directory" (exit 127).
 run:
 	$(COMPOSE) rm -f archiver
-	$(SOURCES_ENV)$(MIGRATE_ENV)$(COMPOSE) up --build $(RUN_FLAGS)
+	$(SOURCES_ENV)$(MIGRATE_ENV)$(BYPARR_ENV)$(TZ_ENV)$(COMPOSE) up --build $(RUN_FLAGS)
 
 ## build: rebuild the archiver image without running a pass
 build:
@@ -51,6 +63,6 @@ build:
 logs:
 	$(COMPOSE) logs -f
 
-## down: stop and remove the stack (containers, network)
+## down: stop and remove the stack (containers, network), local Byparr included
 down:
-	$(COMPOSE) down
+	COMPOSE_PROFILES=byparr $(COMPOSE) down

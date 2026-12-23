@@ -1,15 +1,17 @@
 # Maintainer's self-hosted, on-demand setup (NOT the Home Assistant addon).
 #
-# Brings a Byparr Cloudflare solver up healthy, then runs ONE archive pass with
-# the addon's own image (built from ../Dockerfile — single source of truth) and
-# exits. Output lands in whatever `SA_HOST_OUTPUT` points at (e.g. an OS-level
-# Samba mount of the Pi's /share). See ./README.md.
+# Runs ONE archive pass with the addon's own image (built from ../Dockerfile —
+# single source of truth) and exits. Byparr: by default the shared one on the
+# VPS (SA_BYPARR_URL in .env); the `byparr` profile starts a local one instead
+# (make run BYPARR=local). Output lands in whatever `SA_HOST_OUTPUT` points at.
+# See ./README.md.
 #
 # Usage:
 #   cp .env.example .env            # tweak as needed
 #   cp accounts.txt.example accounts.txt
 #   cp queries.txt.example queries.txt
-#   make run                        # Byparr → one pass → whole stack exits
+#   make run                        # one pass with the VPS Byparr, then exit
+#   make run BYPARR=local           # local Byparr → one pass → whole stack exits
 #
 # Or, without the Makefile, run it directly. Byparr has
 # `restart: unless-stopped`, so a plain `docker compose up` leaves it running
@@ -19,7 +21,10 @@
 
 services:
   byparr:
-    # Self-hosted anti-bot (Cloudflare) solver, FlareSolverr-compatible API.
+    # Optional local anti-bot (Cloudflare) solver, FlareSolverr-compatible API.
+    # Only with the `byparr` profile (make run BYPARR=local). Each parallel
+    # session uses about 1-1.5 GB: SA_INSTAGRAM_CONCURRENCY=4 wants ~6 cores, 8 GB.
+    profiles: [byparr]
     image: ghcr.io/thephaseless/byparr:latest
     container_name: sa-byparr
     restart: unless-stopped
@@ -63,7 +68,11 @@ services:
     container_name: sa-archiver
     env_file: .env
     environment:
-      SA_BYPARR_URL: http://byparr:8191
+      # Byparr: from .env (or the shell); default the shared Byparr on the VPS.
+      # The local profile sets http://byparr:8191 (see the Makefile).
+      SA_BYPARR_URL: ${SA_BYPARR_URL:-http://100.117.95.54:8191}
+      # Time zone of the host, passed by the Makefile (HOST_TZ); empty → UTC.
+      TZ: ${TZ:-}
       SA_OUTPUT_DIR: /archive
       # Pass-through from the shell (make run NO_PINTEREST=1 ...) or .env;
       # empty → all sources.
@@ -73,12 +82,17 @@ services:
       SA_INSTAGRAM_ACCOUNTS_FILE: /app/accounts.txt
       SA_PINTEREST_QUERIES_FILE: /app/queries.txt
     depends_on:
+      # Only when the `byparr` profile is active; otherwise the archiver starts
+      # at once and uses SA_BYPARR_URL.
       byparr:
         condition: service_healthy
+        required: false
     volumes:
       - ./accounts.txt:/app/accounts.txt:ro
       - ./queries.txt:/app/queries.txt:ro
       - ${SA_HOST_OUTPUT:-./archive}:/archive
+      # Same clock as the host for anything that reads the zone file.
+      - /etc/localtime:/etc/localtime:ro
     # Override the image CMD (/run.sh). In this image neither /data/options.json
     # (Hassio) nor /app/.env exists, so run.sh would hit its "No config found"
     # branch and exit 1. All config comes from the injected SA_* env instead, so

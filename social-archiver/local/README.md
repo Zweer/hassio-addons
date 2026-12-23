@@ -10,12 +10,14 @@
 Both sources sit behind a Cloudflare managed challenge (Pixnoy post pages for
 Instagram; Pinterest for its internal search endpoint), so the archiver needs a
 reachable [Byparr](https://github.com/ThePhaseless/Byparr) solver. Byparr runs a
-real stealth browser and wants ~1 GB of RAM plus fast scratch storage — an
+real stealth browser and wants about 1-1.5 GB of RAM per parallel session — an
 RPi4/4 GB running Home Assistant generally can't also host it.
 
-This setup runs **both** Byparr and the archiver on a more capable machine (the
-maintainer's PC), on demand, and writes the archive straight to the Pi over an
-OS-level Samba mount of the Pi's `/share`.
+This setup runs the archiver on a more capable machine, on demand, and uses
+**the shared Byparr on the VPS** by default (`SA_BYPARR_URL` in `.env`,
+`http://100.117.95.54:8191`): it already has 8 GB, enough for the default 4
+parallel sessions, and one Byparr per machine is cheaper than two. A local
+Byparr is optional: `make run BYPARR=local` starts one next to the archiver.
 
 ## How it works
 
@@ -23,7 +25,8 @@ OS-level Samba mount of the Pi's `/share`.
 
 1. **rebuilds** the archiver image from the current `src/` (via `--build`, so a
    code change always takes effect — see the note below);
-2. starts **Byparr** and waits until its healthcheck reports healthy;
+2. with `BYPARR=local` only: starts a local **Byparr** and waits until its
+   healthcheck reports healthy (otherwise the archiver uses `SA_BYPARR_URL`);
 3. runs the archiver (built from the parent addon's `../Dockerfile`, same source
    tree — no divergent image) for **one archive pass**, then exits;
 4. tears the **whole stack** down once the archiver exits.
@@ -34,17 +37,18 @@ OS-level Samba mount of the Pi's `/share`.
 > manual `make build`. Forcing a rebuild every run keeps `make run` honest. The
 > build is cached layer-by-layer, so an unchanged tree rebuilds in seconds.
 
-Byparr has `restart: unless-stopped` so it stays up as a long-running solver.
-That means a plain `docker compose up` would leave Byparr running (and the
-command hanging) after the archiver's single pass finishes. The one-shot run
+The local Byparr (`BYPARR=local`) has `restart: unless-stopped` so it stays up
+as a long-running solver. That means a plain `docker compose --profile byparr up`
+would leave it running (and the command hanging) after the archiver's single
+pass finishes. The one-shot run
 uses `--abort-on-container-exit --exit-code-from archiver`, which stops every
 service as soon as the archiver exits and makes the command's exit code match
 the archiver's. The `Makefile` wraps this so you don't have to remember the
 flags.
 
-## Cold-start note
+## Cold-start note (local Byparr)
 
-Byparr's **first** solve is slow: the stealth browser starts cold, and under
+A local Byparr's **first** solve is slow: the stealth browser starts cold, and under
 host memory/CPU load that initial Cloudflare solve has been seen to take
 **2-3 minutes**. To keep a cold `docker compose up` reliable:
 
@@ -62,8 +66,8 @@ host memory/CPU load that initial Cloudflare solve has been seen to take
   timeout can stay low (45s) without risking the initial unblock.
 
 The archiver gets its config from environment variables injected by the compose
-file (`SA_BYPARR_URL`, `SA_OUTPUT_DIR`, `SA_INSTAGRAM_ACCOUNTS_FILE`,
-`SA_PINTEREST_QUERIES_FILE`) plus your local `.env`. It bypasses the addon's
+file (`SA_OUTPUT_DIR`, `SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`,
+`TZ`, and `SA_BYPARR_URL` from `.env` or the VPS default) plus your local `.env`. It bypasses the addon's
 `run.sh` (which expects Hassio's `/data/options.json` or an in-image
 `/app/.env`) by running `node dist/index.mjs` directly.
 
@@ -95,8 +99,15 @@ cp .env.example .env                 # tweak delays, Discord webhook, SA_HOST_OU
 cp accounts.txt.example accounts.txt # one public IG username per line (or empty)
 cp queries.txt.example queries.txt   # one Pinterest query per line (or empty)
 
-make run                             # Byparr → one pass → whole stack exits
+make run                             # one pass with SA_BYPARR_URL (the VPS by default)
+make run BYPARR=local                # local Byparr → one pass → whole stack exits
 ```
+
+**Time zone.** The container uses the host's time zone: the Makefile reads it
+(`timedatectl`, else the `/etc/localtime` symlink) and passes it as `TZ`, and
+`/etc/localtime` is mounted read-only. `/etc/timezone` is not used, because it
+can disagree with the zone the system really runs (it does on the VPS). Running
+`docker compose` without the Makefile falls back to UTC unless `TZ` is set.
 
 Both `accounts.txt` and `queries.txt` are bind-mounted into the container, so
 **both files must exist** even if you only use one source — leave the unused one
@@ -105,7 +116,9 @@ with just comments (empty effective list → that source is skipped).
 Without the `Makefile`, the equivalent raw command is:
 
 ```bash
-docker compose up --abort-on-container-exit --exit-code-from archiver
+TZ=$(timedatectl show -p Timezone --value) docker compose up --abort-on-container-exit --exit-code-from archiver
+# with the local Byparr:
+COMPOSE_PROFILES=byparr SA_BYPARR_URL=http://byparr:8191 docker compose up --abort-on-container-exit --exit-code-from archiver
 ```
 
 To archive a single source, pass a variable (`make` would swallow `--flags`):
@@ -113,7 +126,7 @@ To archive a single source, pass a variable (`make` would swallow `--flags`):
 `make run NO_INSTAGRAM=1` (or `ONLY_PINTEREST=1`) runs Pinterest only. They set
 `SA_SOURCES`, which you can also put in `.env` as a comma-separated list
 (`instagram,pinterest`, `instagram` or `pinterest`; empty = all; unknown names
-are rejected at startup). Other handy `make` targets: `make down` (stop and remove the stack), `make logs`
+are rejected at startup). Other handy `make` targets: `make down` (stop and remove the stack, local Byparr included), `make logs`
 (follow logs), `make build` (rebuild the archiver image without running).
 
 `accounts.txt`, `queries.txt`, `.env`, and `archive/` are gitignored.
@@ -121,8 +134,11 @@ are rejected at startup). Other handy `make` targets: `make down` (stop and remo
 ## Sources
 
 - **Instagram** — one public username per line in `accounts.txt`. Wins over any
-  `SA_INSTAGRAM_ACCOUNTS`. The whole history of each account is archived (hours
-  the first time; stop it with Ctrl+C and `make run` again to resume). The
+  `SA_INSTAGRAM_ACCOUNTS`. By default only the latest posts (first page) are
+  archived; set `SA_INSTAGRAM_FULL_HISTORY=true` in `.env` for the whole
+  history (hours the first time; stop it with Ctrl+C and `make run` again to
+  resume). `SA_INSTAGRAM_CONCURRENCY` (default 4) is the number of parallel
+  Byparr sessions, about 1-1.5 GB each on Byparr. The
   progress is logged every `SA_PROGRESS_INTERVAL_SECONDS`; to also get Home
   Assistant sensors set `SA_MQTT_URL` in `.env` (see the addon
   [DOCS](../DOCS.md#home-assistant-sensors-mqtt)).
