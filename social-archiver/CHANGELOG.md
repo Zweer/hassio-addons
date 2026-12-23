@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.5...social-archiver-v0.2.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **social-archiver:** the instagram_timeout_ms, instagram_retries, retry_passes and retry_pause_ms options are removed, and byparr_url is required for Instagram. New options: instagram.concurrency, instagram.post_delay_ms, instagram.page_delay_ms, instagram.migrate_legacy, progress_interval_seconds.
+
+### Features
+
+* **social-archiver:** archive the full Instagram history through Pixnoy ([#112](https://github.com/Zweer/hassio-addons/issues/112)) ([3ea6ecd](https://github.com/Zweer/hassio-addons/commit/3ea6ecd5a92abb8ac6653a078299553483274211))
+
 ## [0.1.5](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.4...social-archiver-v0.1.5) (2026-12-19)
 
 

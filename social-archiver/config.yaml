@@ -1,5 +1,5 @@
 name: Social Archiver
-version: 0.1.5
+version: 0.2.0
 slug: social-archiver
 description: >-
   Multi-source media archiver. Archives the full history of public Instagram
@@ -25,7 +25,7 @@ options:
     concurrency: 2
     post_delay_ms: 2000
     page_delay_ms: 0
-    migrate_legacy: "off"
+    migrate_legacy: 'off'
   pinterest:
     queries: []
     depth: 1
