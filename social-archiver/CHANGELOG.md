@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.2.2...social-archiver-v0.3.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **social-archiver:** instagram.full_history defaults to false. An installation that archives the whole history must set instagram.full_history: true after the update; until then every pass fetches only the first page and the backlog does not move (its state is kept and resumes as soon as the option is on).
+
+### Features
+
+* **social-archiver:** choose latest posts or the whole history, 4 Byparr sessions ([#129](https://github.com/Zweer/hassio-addons/issues/129)) ([4375e7f](https://github.com/Zweer/hassio-addons/commit/4375e7fca0748056188526ba9c64482bb17dcf4f))
+
 ## [0.2.2](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.2.1...social-archiver-v0.2.2) (2026-12-23)
 
 
