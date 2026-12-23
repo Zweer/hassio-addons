@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/Zweer/hassio-addons/compare/kirocrew-v0.3.1...kirocrew-v0.3.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **kirocrew:** install packages with dnf on the Amazon Linux base image ([#124](https://github.com/Zweer/hassio-addons/issues/124)) ([6308e26](https://github.com/Zweer/hassio-addons/commit/6308e26427955293171ce3012d51b6c0d2fe5017))
+
 ## [0.3.1](https://github.com/Zweer/hassio-addons/compare/kirocrew-v0.3.0...kirocrew-v0.3.1) (2026-12-23)
 
 
