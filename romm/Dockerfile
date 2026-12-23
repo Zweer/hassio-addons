@@ -31,6 +31,7 @@ RUN apk add --no-cache jq
 # Replace the entrypoint, not the command: run.sh translates addon options into
 # the environment upstream expects and then execs the original entrypoint, which
 # ends in `exec "$@"` and hands control to the s6 tree declared in CMD.
+COPY --chmod=644 log.sh /log.sh
 COPY --chmod=755 run.sh /run.sh
 
 EXPOSE 8080
