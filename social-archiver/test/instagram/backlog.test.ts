@@ -510,7 +510,7 @@ describe('runBacklog: phase logs', () => {
     await runBacklog(['nasa'], h.deps);
     const text = h.logs.join('\n');
 
-    expect(text).toContain('[instagram] ── discovery: 1 account(s) ──');
+    expect(text).toContain('[instagram] ── discovery: 1 account(s), full history ──');
     expect(text).toContain('[instagram/nasa] discovery: start, full feed from the first page');
     expect(text).toContain(
       '[instagram/nasa] discovery: done (end of the feed), 7 posts known, 7 new in 3 page(s)',
@@ -522,5 +522,86 @@ describe('runBacklog: phase logs', () => {
     await runBacklog(['nasa'], h.deps);
     expect(h.logs.join('\n')).toContain('discovery: start, newest pages only');
     expect(h.logs.join('\n')).toContain('discovery: done (no new posts in 2 pages)');
+  });
+});
+
+describe('runBacklog: latest posts only (fullHistory false)', () => {
+  it('reads only the first page and downloads only its posts, like StoryNavigation', async () => {
+    const h = await harness({ fullHistory: false });
+    h.source.feeds.set('nasa', feedOf('nasa', 9)); // 3 pages of 3
+
+    const outcome = await runBacklog(['nasa'], h.deps);
+
+    expect(h.source.served).toEqual(['nasa@0']);
+    expect(h.source.fetched).toEqual(['nasa-1', 'nasa-2', 'nasa-3']);
+    expect(outcome.accounts[0]).toMatchObject({ mode: 'latest', newItems: 3, backlogComplete: false });
+    expect(outcome.left).toBe(0);
+    expect(h.progress.snapshot()).toMatchObject({ total: 3, done: 3, percent: 100 });
+    expect(h.logs.join('\n')).toContain('discovery: 1 account(s), latest posts only');
+    expect(h.logs.join('\n')).toContain('discovery: done (latest posts only), 3 posts on the first page');
+  });
+
+  it('counts the first-page posts already on disk out of the total', async () => {
+    const h = await harness({ fullHistory: false });
+    h.source.feeds.set('nasa', feedOf('nasa', 9));
+    await mkdir(join(dir, 'instagram', 'nasa', '2026-01-01_nasa-2'), { recursive: true });
+
+    await runBacklog(['nasa'], h.deps);
+
+    expect(h.source.fetched).toEqual(['nasa-1', 'nasa-3']);
+    expect(h.progress.snapshot().accounts[0]).toMatchObject({ total: 2, alreadyArchived: 1 });
+  });
+
+  it('leaves a running full discovery untouched, and full history resumes it afterwards', async () => {
+    // A full discovery that stopped after the first two pages.
+    const h = await harness();
+    h.source.feeds.set('nasa', feedOf('nasa', 12)); // 4 pages
+    h.source.crashAfterPages = 2;
+    await runBacklog(['nasa'], h.deps);
+    const before = { ...h.state.account('nasa') };
+    expect(before).toMatchObject({ discovery: 'running', discovered: 6 });
+
+    // Switch to latest posts only: one page, cursor and status kept.
+    h.source.crashAfterPages = undefined;
+    h.source.served = [];
+    h.deps.options.fullHistory = false;
+    await runBacklog(['nasa'], h.deps);
+    expect(h.source.served).toEqual(['nasa@0']);
+    expect(h.state.account('nasa')).toMatchObject({
+      discovery: 'running',
+      cursor: before.cursor,
+      discovered: 6,
+      backlogComplete: false,
+    });
+
+    // Back to full history: resumes from the saved cursor and completes.
+    h.source.served = [];
+    h.deps.options.fullHistory = true;
+    const outcome = await runBacklog(['nasa'], h.deps);
+    expect(h.source.served).toEqual(['nasa@2', 'nasa@3']);
+    expect(outcome.accounts[0].backlogComplete).toBe(true);
+    expect(h.storage.accountArchivedIds('nasa').size).toBe(12);
+  });
+
+  it('keeps a completed backlog marked complete while in latest mode', async () => {
+    const h = await harness();
+    h.source.feeds.set('nasa', feedOf('nasa', 6));
+    await runBacklog(['nasa'], h.deps);
+    expect(h.state.account('nasa').backlogComplete).toBe(true);
+
+    h.deps.options.fullHistory = false;
+    const outcome = await runBacklog(['nasa'], h.deps);
+
+    expect(outcome.accounts[0]).toMatchObject({ mode: 'latest', newItems: 0, backlogComplete: true });
+    expect(h.state.account('nasa').discovery).toBe('complete');
+  });
+
+  it('still marks a failing account and skips it', async () => {
+    const h = await harness({ fullHistory: false });
+
+    const outcome = await runBacklog(['gone'], h.deps);
+
+    expect(outcome.failedAccounts).toEqual(['gone']);
+    expect(h.state.account('gone').lastError).toMatch(/profile unavailable/);
   });
 });

@@ -13,8 +13,11 @@ if [ -f "$HASSIO_CONFIG" ]; then
   SA_INSTAGRAM_ACCOUNTS=$(jq -rc '.instagram.accounts // []' "$HASSIO_CONFIG")
 
   # instagram.* → SA_INSTAGRAM_*
+  export SA_INSTAGRAM_FULL_HISTORY
+  SA_INSTAGRAM_FULL_HISTORY=$(jq -r '.instagram.full_history // false' "$HASSIO_CONFIG")
+
   export SA_INSTAGRAM_CONCURRENCY
-  SA_INSTAGRAM_CONCURRENCY=$(jq -r '.instagram.concurrency // 2' "$HASSIO_CONFIG")
+  SA_INSTAGRAM_CONCURRENCY=$(jq -r '.instagram.concurrency // 4' "$HASSIO_CONFIG")
 
   export SA_INSTAGRAM_POST_DELAY_MS
   SA_INSTAGRAM_POST_DELAY_MS=$(jq -r '.instagram.post_delay_ms // 2000' "$HASSIO_CONFIG")

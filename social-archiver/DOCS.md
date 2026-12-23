@@ -2,8 +2,9 @@
 
 This addon archives public content from multiple social sources into `/share`.
 It runs **one pass per invocation** and exits — schedule it from a Home
-Assistant automation (e.g. once a day). The very first Instagram pass archives
-the whole history of every account and can take many hours; later passes only
+Assistant automation (e.g. once a day). By default Instagram archives the
+latest posts of every account; with `instagram.full_history` the very first
+pass archives the whole history and can take many hours, later passes only
 fetch what is new.
 
 > The primary real-world usage is the `local/` Docker Compose flow on a PC, not
@@ -24,7 +25,8 @@ instagram:
   accounts:
     - nasa
     - natgeo
-  concurrency: 2        # parallel Byparr page loads (each 5-17 s)
+  full_history: false   # true: whole history; false: latest posts (first page)
+  concurrency: 4        # parallel Byparr sessions (each ~1-1.5 GB on Byparr)
   post_delay_ms: 2000   # pause after each post, per worker
   block_media: true     # Byparr skips images/media/fonts, ~15% faster
   page_delay_ms: 0      # feed pages; 0 = 2.5-4 s
@@ -51,7 +53,8 @@ sources: []   # empty = all; or e.g. [instagram]
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `instagram.accounts` | list of str | `[]` | Public Instagram usernames. The whole history of each is archived. |
-| `instagram.concurrency` | int 1-10 | `2` | Parallel Byparr page loads for post pages. Each load takes 12-17 s and about 1.5 CPU cores on the Byparr machine; 4 is the useful maximum on 6 free cores (about 10 posts/min), more makes it slower. |
+| `instagram.full_history` | bool | `false` | `false`: only the latest posts (the first Pixnoy page, 12 posts), like the old StoryNavigation source; no backlog, `migrate_legacy` ignored. `true`: the whole history (resumable full discovery, then only the newest pages). Switching keeps the saved state. |
+| `instagram.concurrency` | int 1-10 | `4` | Parallel Byparr sessions for post pages. Each takes 12-17 s, about 1.5 CPU cores and **1-1.5 GB of RAM on Byparr**; 4 is the useful maximum on 6 free cores and 8 GB (about 10 posts/min), more makes it slower. Use 2-3 on a smaller Byparr machine. |
 | `instagram.post_delay_ms` | int | `2000` | Pause a worker takes after each post. |
 | `instagram.block_media` | bool | `true` | Byparr renders post pages without images, media and fonts: about 15% faster. The media are still downloaded in full resolution. Turn it off only with an old Byparr that does not support it. |
 | `instagram.page_delay_ms` | int | `0` | Pause between feed pages. `0` keeps the default of 2.5-4 s. |
@@ -89,11 +92,24 @@ and one folder per pin.
   `/resource/BaseSearchResource/get/` JSON endpoint behind a Byparr session,
   following related searches breadth-first up to the configured `depth`.
 
+## Upgrading: full_history
+
+Since `instagram.full_history` exists, its default is `false` (latest posts
+only). An installation that was archiving the whole history must set
+`instagram.full_history: true` after the update: until then each pass only
+fetches the first page and the backlog does not move. Nothing is lost: the
+saved discovery state is kept, and the backlog resumes from where it stopped as
+soon as the option is on.
+
 ## The first Instagram pass
 
-1. Add the accounts and `byparr_url`, start the addon. It first discovers every
+This section is about `instagram.full_history: true`. With the default `false`
+every pass only fetches the latest posts and takes a few minutes.
+
+1. Add the accounts and `byparr_url`, set `instagram.full_history: true`, start
+   the addon. It first discovers every
    account (about 30 minutes per 8000 posts), then downloads from one queue.
-   Expect roughly 20 hours per 8000-post account at the default 2 workers.
+   Expect roughly 13 hours per 8000-post account at the default 4 workers.
 2. Follow it in the addon log or in the Home Assistant sensors below.
 3. You can stop it (and start it again) at any time: the cursor, the
    discovered posts and the downloaded folders are all kept, and the next start
@@ -157,7 +173,9 @@ Older versions archived Instagram through StoryNavigation, with
 matched: when an account's Pixnoy backlog is complete, the old folders of that
 account are simply deleted (a post only StoryNavigation had is lost).
 
-1. Let the first pass finish (status `done`, the account at 100 %).
+1. Set `instagram.full_history: true` and let the first pass finish (status
+   `done`, the account at 100 %). Without `full_history` the migration is
+   ignored, because the whole history is never archived.
 2. Set `instagram.migrate_legacy` to `dry-run`, start the addon and read the log:
    it lists, per account, the legacy folders it would delete. An account whose
    backlog is not complete is listed as `blocked` and nothing is deleted.

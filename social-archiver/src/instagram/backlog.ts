@@ -33,6 +33,12 @@ import {
 import type { PostRef, StateStore } from './state.js';
 
 export interface BacklogOptions {
+  /**
+   * `true`: archive the whole history (resumable full discovery, then the
+   * newest pages). `false`: only the first feed page (about 12 posts), like the
+   * old StoryNavigation source; the saved discovery state is left untouched.
+   */
+  fullHistory: boolean;
   /** Parallel download workers (each one Byparr browser load at a time). */
   concurrency: number;
   /** Pause (ms) a worker takes after every post. */
@@ -55,6 +61,7 @@ export interface BacklogOptions {
 }
 
 export const DEFAULT_BACKLOG_OPTIONS: BacklogOptions = {
+  fullHistory: true,
   concurrency: 2,
   postDelayMs: 2000,
   maxAttempts: 3,
@@ -94,8 +101,8 @@ export interface BacklogDeps {
 
 /** Per-account outcome of a run, for the Discord summary. */
 export interface AccountRunResult extends SourceResult {
-  /** How the account was discovered: whole feed, or just the newest pages. */
-  mode: 'full' | 'incremental';
+  /** How the account was discovered: whole feed, the newest pages, or only the first page. */
+  mode: 'full' | 'incremental' | 'latest';
   /** Every known post is on disk (or gone from the site): ready to migrate. */
   backlogComplete: boolean;
 }
@@ -121,6 +128,33 @@ interface Task {
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Latest posts only: read the first feed page, queue what is new, and return
+ * the ids of that page. The full-discovery state (status, cursor, totals) is
+ * not touched, so turning `fullHistory` back on resumes where it was.
+ */
+async function discoverLatest(username: string, deps: BacklogDeps): Promise<Set<string>> {
+  const { source, state, progress, signal } = deps;
+  const log = deps.log.child(username);
+  const known = new Set((await state.readQueue(username)).map((r) => r.id));
+  progress.setCurrentAccount(username);
+  progress.startDiscovery(username);
+  log.info('discovery: start, latest posts only (first page)');
+  const ids = new Set<string>();
+  for await (const page of source.feed(username)) {
+    if (signal?.aborted) break;
+    const fresh = page.items.filter((i) => !known.has(i.id));
+    await state.appendQueue(username, fresh);
+    for (const ref of page.items) ids.add(ref.id);
+    log.debug(`discovery: first page, ${page.items.length} posts, ${fresh.length} new`);
+    break;
+  }
+  await state.save();
+  progress.endDiscovery(username, ids.size);
+  log.info(`discovery: done (latest posts only), ${ids.size} posts on the first page`);
+  return ids;
+}
 
 /** Walk an account's feed and queue what is new. Returns the discovery mode. */
 async function discoverAccount(
@@ -190,9 +224,16 @@ async function discoverAccount(
   return mode;
 }
 
-/** Posts of an account that still have to be downloaded. */
-async function pendingFor(username: string, deps: BacklogDeps): Promise<PostRef[]> {
-  const queue = await deps.state.readQueue(username);
+/**
+ * Posts of an account that still have to be downloaded. With `only`, just the
+ * posts whose id is in it (latest-posts mode).
+ */
+async function pendingFor(
+  username: string,
+  deps: BacklogDeps,
+  only?: Set<string>,
+): Promise<PostRef[]> {
+  const queue = (await deps.state.readQueue(username)).filter((r) => !only || only.has(r.id));
   const archived = deps.storage.accountArchivedIds(username);
   const gone = new Set(deps.state.account(username).unavailable);
   return queue.filter((r) => !archived.has(r.id) && !gone.has(r.id));
@@ -221,14 +262,23 @@ export async function runBacklog(accounts: string[], deps: BacklogDeps): Promise
   }
   const result = (u: string): AccountRunResult => results.get(u) as AccountRunResult;
   const failed = new Map<string, string>();
+  const latest = new Map<string, Set<string>>();
+  const fullHistory = options.fullHistory;
 
   // ── Phase 1: discovery ────────────────────────────────────────────────
   progress.setPhase('discovering');
-  log.info(`── discovery: ${accounts.length} account(s) ──`);
+  log.info(
+    `── discovery: ${accounts.length} account(s), ${fullHistory ? 'full history' : 'latest posts only'} ──`,
+  );
   for (const username of accounts) {
     if (signal?.aborted) break;
     try {
-      result(username).mode = await discoverAccount(username, deps);
+      if (fullHistory) {
+        result(username).mode = await discoverAccount(username, deps);
+      } else {
+        result(username).mode = 'latest';
+        latest.set(username, await discoverLatest(username, deps));
+      }
       state.clearFailure(username);
     } catch (err) {
       const error = message(err);
@@ -248,10 +298,12 @@ export async function runBacklog(accounts: string[], deps: BacklogDeps): Promise
   const tasks: Task[] = [];
   let alreadyArchived = 0;
   for (const username of accounts) {
-    const pending = failed.has(username) ? [] : await pendingFor(username, deps);
-    const queued = (await state.readQueue(username)).length;
-    progress.plan(username, pending.length, queued - pending.length);
-    alreadyArchived += queued - pending.length;
+    const only = fullHistory ? undefined : (latest.get(username) ?? new Set<string>());
+    const pending = failed.has(username) ? [] : await pendingFor(username, deps, only);
+    const considered = fullHistory ? (await state.readQueue(username)).length : (only?.size ?? 0);
+    const archived = failed.has(username) ? 0 : Math.max(0, considered - pending.length);
+    progress.plan(username, pending.length, archived);
+    alreadyArchived += archived;
     for (const ref of pending) tasks.push({ username, ref, attempts: 0, busy: 0 });
   }
   if (!signal?.aborted) {
@@ -357,8 +409,12 @@ export async function runBacklog(accounts: string[], deps: BacklogDeps): Promise
   let left = 0;
   for (const username of accounts) {
     const account = state.account(username);
-    const pending = await pendingFor(username, deps);
-    account.backlogComplete = account.discovery === 'complete' && pending.length === 0;
+    const only = fullHistory ? undefined : (latest.get(username) ?? new Set<string>());
+    const pending = await pendingFor(username, deps, only);
+    // Latest-posts mode says nothing about the backlog: keep what is recorded.
+    if (fullHistory) {
+      account.backlogComplete = account.discovery === 'complete' && pending.length === 0;
+    }
     const r = result(username);
     r.backlogComplete = account.backlogComplete;
     if (!failed.has(username)) left += pending.length;
