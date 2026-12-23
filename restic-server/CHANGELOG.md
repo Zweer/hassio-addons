@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/Zweer/hassio-addons/compare/restic-server-v3.1.0...restic-server-v3.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **restic-server:** log in the shared format ([a68f631](https://github.com/Zweer/hassio-addons/commit/a68f631789423b7fcbd5975e072d23d748730f5a))
+
 ## [3.1.0](https://github.com/Zweer/hassio-addons/compare/restic-server-v3.0.0...restic-server-v3.1.0) (2026-12-21)
 
 
