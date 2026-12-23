@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.4](https://github.com/Zweer/hassio-addons/compare/git-sync-v1.1.3...git-sync-v1.1.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **git-sync:** log in the shared format ([5168fd5](https://github.com/Zweer/hassio-addons/commit/5168fd58a64134d75f50783c6269609453fbb8e9))
+
 ## [1.1.3](https://github.com/Zweer/hassio-addons/compare/git-sync-v1.1.2...git-sync-v1.1.3) (2026-09-30)
 
 
