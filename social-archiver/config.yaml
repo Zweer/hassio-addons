@@ -24,6 +24,7 @@ options:
     accounts: []
     concurrency: 2
     post_delay_ms: 2000
+    block_media: true
     page_delay_ms: 0
     migrate_legacy: 'off'
   pinterest:
@@ -42,6 +43,7 @@ schema:
       - str
     concurrency: int(1,10)
     post_delay_ms: int(0,600000)
+    block_media: bool
     page_delay_ms: int(0,60000)
     migrate_legacy: list(off|dry-run|delete)
   pinterest:

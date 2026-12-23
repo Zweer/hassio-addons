@@ -19,6 +19,9 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_INSTAGRAM_POST_DELAY_MS
   SA_INSTAGRAM_POST_DELAY_MS=$(jq -r '.instagram.post_delay_ms // 2000' "$HASSIO_CONFIG")
 
+  export SA_INSTAGRAM_BLOCK_MEDIA
+  SA_INSTAGRAM_BLOCK_MEDIA=$(jq -r 'if .instagram.block_media == null then true else .instagram.block_media end' "$HASSIO_CONFIG")
+
   export SA_INSTAGRAM_PAGE_DELAY_MS
   SA_INSTAGRAM_PAGE_DELAY_MS=$(jq -r '.instagram.page_delay_ms // empty' "$HASSIO_CONFIG")
 
