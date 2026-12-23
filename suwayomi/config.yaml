@@ -27,6 +27,7 @@ options:
   kcef_enabled: false
   web_ui_channel: STABLE
   extension_repos: []
+  log_level: info
 schema:
   auth_mode: list(none|basic_auth|simple_login|ui_login)
   auth_username: str?
@@ -39,6 +40,7 @@ schema:
   socks_proxy_host: str?
   socks_proxy_port: port?
   flaresolverr_url: url?
+  log_level: list(debug|info|warning|error)
 environment: {}
 backup: hot
 backup_exclude:

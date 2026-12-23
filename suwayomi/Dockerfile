@@ -30,6 +30,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy our entrypoint (translates HA options -> env vars for the upstream script)
+COPY --chmod=644 log.sh /log.sh
 COPY --chmod=755 run.sh /run.sh
 
 # HA maps /data as persistent storage (Suwayomi data dir is symlinked here at runtime)
