@@ -25,7 +25,12 @@ ROMM_GID=1000
 # in library/bios/{platform}.
 BASE_PATH="/share/romm"
 
-log() { echo "[romm] $*"; }
+# Logging in the shared format (shared/log.sh in the repository):
+#   "2026-12-23 14:02:11 CET INFO  [romm] Starting RomM addon..."
+# Only these startup lines: RomM's own logs (s6, nginx, gunicorn) are untouched.
+LOG_TAG="romm"
+# shellcheck source=log.sh
+. /log.sh
 
 # opt <jq-path> <default> — read an option, falling back to default when unset.
 opt() {
@@ -49,10 +54,10 @@ boolopt() {
     esac
 }
 
-log "Starting RomM addon..."
+log_info "Starting RomM addon..."
 
 if [ ! -f "${OPTIONS_FILE}" ]; then
-    log "WARNING: ${OPTIONS_FILE} not found, using defaults."
+    log_warn "${OPTIONS_FILE} not found, using defaults."
     echo '{}' > /tmp/options.json
     OPTIONS_FILE="/tmp/options.json"
 fi
@@ -66,9 +71,8 @@ DB_PASSWD="$(opt '.db_password' '')"
 
 for required in DB_HOST DB_USER DB_PASSWD; do
     if [ -z "${!required}" ]; then
-        log "FATAL: '${required,,}' is empty — set it in the addon Configuration tab."
-        log "       Create a database and user in the MariaDB addon first (see DOCS.md)."
-        exit 1
+        log_die "'${required,,}' is empty: set it in the addon Configuration tab." \
+            "Create a database and user in the MariaDB addon first (see DOCS.md)."
     fi
 done
 
@@ -84,7 +88,7 @@ export ROMM_BASE_PATH="${BASE_PATH}"
 # Upstream wants 32 hex bytes; /dev/urandom avoids depending on openssl.
 SECRET_FILE="/data/.auth_secret"
 if [ ! -s "${SECRET_FILE}" ]; then
-    log "Generating ROMM_AUTH_SECRET_KEY (first run)..."
+    log_info "Generating ROMM_AUTH_SECRET_KEY (first run)..."
     head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "${SECRET_FILE}"
     chmod 600 "${SECRET_FILE}"
 fi
@@ -123,6 +127,9 @@ export SCAN_WORKERS="$(opt '.scan_workers' '3')"
 export WEB_SERVER_CONCURRENCY="$(opt '.web_server_concurrency' '2')"
 export SCAN_TIMEOUT="$(opt '.scan_timeout' '86400')"
 export LOGLEVEL="$(opt '.log_level' 'INFO')"
+# The same option drives the threshold of these startup lines (CRITICAL -> error).
+LOG_LEVEL="$(printf '%s' "${LOGLEVEL}" | tr '[:upper:]' '[:lower:]')"
+[ "${LOG_LEVEL}" = "critical" ] && LOG_LEVEL="error"
 
 # --- Library layout ----------------------------------------------------------
 # Create RomM's expected directories under BASE_PATH (Structure A). No symlinks:
@@ -146,26 +153,26 @@ while IFS= read -r slug; do
         mkdir -p "${BASE_PATH}/library/roms/${slug}"
         PLATFORM_COUNT=$((PLATFORM_COUNT + 1))
     else
-        log "WARN: skipping invalid platform slug '${slug}' (allowed: letters, digits, - and _)."
+        log_warn "skipping invalid platform slug '${slug}' (allowed: letters, digits, - and _)."
     fi
 done < <(jq -r '.create_platform_folders[]? // empty' "${OPTIONS_FILE}" 2>/dev/null || true)
 
 # --- Ownership ---------------------------------------------------------------
 chown -R "${ROMM_UID}:${ROMM_GID}" "${BASE_PATH}" 2>/dev/null || \
-    log "WARN: could not chown ${BASE_PATH} — uploads may fail if permissions are wrong."
+    log_warn "could not chown ${BASE_PATH} — uploads may fail if permissions are wrong."
 # /redis-data is a declared VOLUME upstream; only chown it so Valkey can write.
 chown -R "${ROMM_UID}:${ROMM_GID}" /redis-data 2>/dev/null || true
 
-log "Configuration:"
-log "  database   = ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME}"
-log "  library    = ${BASE_PATH}/library/roms/{platform}"
-log "  firmware   = ${BASE_PATH}/library/bios/{platform}"
-log "  platforms  = ${PLATFORM_COUNT} folder(s) pre-created"
-log "  base path  = ${BASE_PATH}"
-log "  scan       = ${SCAN_WORKERS} workers, timeout ${SCAN_TIMEOUT}s"
-log "  web        = ${WEB_SERVER_CONCURRENCY} workers, kiosk=${KIOSK_MODE}"
-log "  emulation  = ejs:$(boolopt '.emulatorjs_enabled' 'true') ruffle:$(boolopt '.ruffle_enabled' 'true') jsdos:$(boolopt '.jsdos_enabled' 'true') pico8:$(boolopt '.pico8_enabled' 'true')"
-log "  web UI     = http://<home-assistant>:8080"
-log "Handing over to the upstream entrypoint..."
+log_step "configuration"
+log_info "  database   = ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME}"
+log_info "  library    = ${BASE_PATH}/library/roms/{platform}"
+log_info "  firmware   = ${BASE_PATH}/library/bios/{platform}"
+log_info "  platforms  = ${PLATFORM_COUNT} folder(s) pre-created"
+log_info "  base path  = ${BASE_PATH}"
+log_info "  scan       = ${SCAN_WORKERS} workers, timeout ${SCAN_TIMEOUT}s"
+log_info "  web        = ${WEB_SERVER_CONCURRENCY} workers, kiosk=${KIOSK_MODE}"
+log_info "  emulation  = ejs:$(boolopt '.emulatorjs_enabled' 'true') ruffle:$(boolopt '.ruffle_enabled' 'true') jsdos:$(boolopt '.jsdos_enabled' 'true') pico8:$(boolopt '.pico8_enabled' 'true')"
+log_info "  web UI     = http://<home-assistant>:8080"
+log_info "handing over to the upstream entrypoint (RomM logs follow)"
 
 exec /docker-entrypoint.sh "$@"
