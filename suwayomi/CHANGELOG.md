@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/Zweer/hassio-addons/compare/suwayomi-v0.1.5...suwayomi-v0.1.6) (2026-12-23)
+
+
+### Features
+
+* **suwayomi:** shared log format for the startup lines, log_level option ([5840ef0](https://github.com/Zweer/hassio-addons/commit/5840ef0de370145a955480e24b95417fce3e98b3))
+
 ## [0.1.5](https://github.com/Zweer/hassio-addons/compare/suwayomi-v0.1.4...suwayomi-v0.1.5) (2026-12-19)
 
 
