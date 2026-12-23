@@ -29,21 +29,12 @@ SSH_DIR="/root/.ssh"
 SSH_KEY="${SSH_DIR}/id_ed25519"
 
 # --- Logging ------------------------------------------------------------------
-# Every line: "<ISO-8601 local time> [git-sync] LEVEL  message"
-# e.g.        "2026-09-28 20:11:32 CEST [git-sync] INFO   PULL: fetching origin/main"
-# Levels are padded to a fixed width so messages line up in the addon log panel.
-_LOG_TAG="git-sync"
-_log() {
-    local level="$1"; shift
-    local ts
-    ts="$(date '+%Y-%m-%d %H:%M:%S %Z')"
-    printf '%s [%s] %-6s %s\n' "${ts}" "${_LOG_TAG}" "${level}" "$*"
-}
-log()      { _log "INFO" "$*"; }              # normal progress
-log_warn() { _log "WARN" "$*"; }              # non-fatal issue
-log_err()  { _log "ERROR" "$*" >&2; }         # fatal, goes to stderr
-log_step() { _log "INFO" "──▶ $*"; }          # phase banner (PULL / PUSH / ...)
-log_ok()   { _log "OK" "$*"; }                # success milestone
+# Shared format (see shared/log.sh in the repository):
+#   "2026-09-28 20:11:32 CEST INFO  [git-sync] PULL: fetching origin/main"
+# log / log_info, log_warn, log_error (stderr), log_step (phase banner), log_ok.
+LOG_TAG="git-sync"
+# shellcheck source=log.sh
+. "$(dirname "${BASH_SOURCE[0]}")/log.sh"
 
 # --- Helper: read an option from options.json --------------------------------
 # opt <jq-path> <default>
@@ -87,7 +78,7 @@ write_status() {
 # /config, no merge, no push.
 conflict() {
     local message="$1"
-    _log "CONFL." "${message}" >&2
+    log_error "CONFLICT: ${message}"
     write_status "conflict" "${message}" "" "${AHEAD:-0}" "${BEHIND:-0}"
     exit 2
 }
@@ -95,7 +86,7 @@ conflict() {
 # --- Generic error exit -------------------------------------------------------
 fail() {
     local message="$1"
-    log_err "${message}"
+    log_error "${message}"
     write_status "error" "${message}"
     exit 1
 }

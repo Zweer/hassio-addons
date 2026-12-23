@@ -20,6 +20,7 @@ RUN apk add --no-cache \
 
 WORKDIR /app
 
+COPY --chmod=644 log.sh /log.sh
 COPY --chmod=755 run.sh /run.sh
 
 CMD ["/run.sh"]
