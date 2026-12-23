@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.2.0...social-archiver-v0.2.1) (2026-12-23)
+
+
+### Features
+
+* **social-archiver:** readable logs, failing accounts and a download safety switch ([#114](https://github.com/Zweer/hassio-addons/issues/114)) ([387850d](https://github.com/Zweer/hassio-addons/commit/387850d6927411b15b4a1b2060727671da333660))
+
 ## [0.2.0](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.1.5...social-archiver-v0.2.0) (2026-12-23)
 
 
