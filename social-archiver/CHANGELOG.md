@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.2.1...social-archiver-v0.2.2) (2026-12-23)
+
+
+### Features
+
+* **social-archiver:** faster Byparr page loads with block_media ([#127](https://github.com/Zweer/hassio-addons/issues/127)) ([8f8adc1](https://github.com/Zweer/hassio-addons/commit/8f8adc1b3729b1f210688ed7fe3987c58910d085))
+
 ## [0.2.1](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.2.0...social-archiver-v0.2.1) (2026-12-23)
 
 
