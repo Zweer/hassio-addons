@@ -148,8 +148,9 @@ describe('formatDuration', () => {
 });
 
 describe('formatProgress', () => {
-  it('logs one line per account and a global line with percentage, counts and ETA', () => {
+  it('logs one line per account and a global line with percentage, counts and a local ETA', () => {
     const { t, clock } = tracker();
+    clock.now = Date.parse('2026-12-23T13:00:00Z');
     t.setPhase('downloading');
     t.plan('a', 10, 5);
     t.complete('a');
@@ -157,21 +158,69 @@ describe('formatProgress', () => {
     t.complete('a');
     t.setCurrentAccount('a');
 
-    const lines = formatProgress(t.snapshot());
+    const lines = formatProgress(t.snapshot(), new Date(clock.now), 'Europe/Rome');
 
-    expect(lines[0]).toBe('[progress] @a: 2/10 (20%), 5 already archived');
-    expect(lines[1]).toContain('TOTAL downloading: 2/10 (20%), ETA 8m');
-    expect(lines[1]).toContain('now @a');
+    expect(lines[0]).toEqual({ account: 'a', text: '2/10 (20%)' });
+    // 8 posts left at 1 min each: 14:01 Rome + 8 min.
+    expect(lines[1]).toEqual({ text: 'progress 20% · 2/10 · ETA 8m (14:09) · now @a' });
   });
 
-  it('logs discovery progress with the estimate', () => {
+  it('shows the date of an ETA that is not today', () => {
+    const { t, clock } = tracker();
+    clock.now = Date.parse('2026-12-23T22:00:00Z');
+    t.setPhase('downloading');
+    t.plan('a', 100, 0);
+    t.complete('a');
+    clock.now += 60_000;
+    t.complete('a');
+
+    const [, global] = formatProgress(t.snapshot(), new Date(clock.now), 'Europe/Rome');
+
+    expect(global.text).toContain('ETA 1h 38m (2026-12-24 00:39)');
+  });
+
+  it('logs discovery progress with the estimate, and skips failed accounts', () => {
     const { t } = tracker();
     t.setPhase('discovering');
     t.startDiscovery('nasa', 5000);
     t.discoveryProgress('nasa', 120);
+    t.startDiscovery('gone');
+    t.failAccount('gone', 'Profile unavailable');
 
     expect(formatProgress(t.snapshot())).toEqual([
-      '[progress] discovering @nasa: 120 of ~5000 posts found',
+      { account: 'nasa', text: 'discovery: 120 posts so far (~5000 at the last discovery)' },
     ]);
+  });
+
+  it('logs nothing outside discovery and download', () => {
+    const { t } = tracker();
+    t.setPhase('done');
+
+    expect(formatProgress(t.snapshot())).toEqual([]);
+  });
+});
+
+describe('failed accounts and stop reason', () => {
+  it('lists failed accounts and the reason a run stopped', () => {
+    const { t } = tracker();
+    t.plan('ok', 3, 0);
+    t.failAccount('gone', 'Profile unavailable: gone (code 403, 21408)');
+    t.setStopReason('Byparr is not reachable');
+    t.setPhase('error');
+
+    const s = t.snapshot();
+
+    expect(s.failedAccounts).toEqual(['gone']);
+    expect(s.accounts.find((a) => a.username === 'gone')?.error).toMatch(/403/);
+    expect(s.stopReason).toBe('Byparr is not reachable');
+    expect(s.phase).toBe('error');
+  });
+
+  it('clears the current account when stopped', () => {
+    const { t } = tracker();
+    t.setCurrentAccount('nasa');
+    t.setPhase('stopped');
+
+    expect(t.snapshot()).toMatchObject({ phase: 'stopped', currentAccount: null });
   });
 });

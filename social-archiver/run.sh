@@ -25,6 +25,9 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_INSTAGRAM_MIGRATE
   SA_INSTAGRAM_MIGRATE=$(jq -r '.instagram.migrate_legacy // "off"' "$HASSIO_CONFIG")
 
+  export SA_LOG_LEVEL
+  SA_LOG_LEVEL=$(jq -r '.log_level // "info"' "$HASSIO_CONFIG")
+
   export SA_PROGRESS_INTERVAL_SECONDS
   SA_PROGRESS_INTERVAL_SECONDS=$(jq -r '.progress_interval_seconds // 60' "$HASSIO_CONFIG")
 

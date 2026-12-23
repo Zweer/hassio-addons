@@ -55,6 +55,19 @@ describe('loadConfig Instagram (Pixnoy) options', () => {
   });
 });
 
+describe('loadConfig log level', () => {
+  it('defaults to info and reads the Home Assistant spelling', () => {
+    expect(loadConfig({}, []).logLevel).toBe('info');
+    expect(loadConfig({ SA_LOG_LEVEL: 'debug' }, []).logLevel).toBe('debug');
+    expect(loadConfig({ SA_LOG_LEVEL: 'warning' }, []).logLevel).toBe('warn');
+    expect(loadConfig({ SA_LOG_LEVEL: 'ERROR' }, []).logLevel).toBe('error');
+  });
+
+  it('rejects an unknown level', () => {
+    expect(() => loadConfig({ SA_LOG_LEVEL: 'verbose' }, [])).toThrow(/SA_LOG_LEVEL/);
+  });
+});
+
 describe('migration flags', () => {
   it('--migrate-legacy deletes, --dry-run only lists, and they beat the env var', () => {
     expect(loadConfig({}, ['--migrate-legacy']).instagram.migrate).toBe('delete');

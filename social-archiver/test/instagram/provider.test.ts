@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ItemUnavailableError,
   PixnoyProvider,
+  SolverUnavailableError,
   SourceBusyError,
   toIngestItem,
 } from '../../src/instagram/provider.js';
@@ -101,6 +102,24 @@ describe('PixnoyProvider', () => {
     await expect(failing(new RateLimitError('u')).fetchItem('1')).rejects.toThrow(SourceBusyError);
     await expect(failing(new ChallengeError()).fetchItem('1')).rejects.toThrow(SourceBusyError);
     await expect(failing(new Error('disk')).fetchItem('1')).rejects.toThrow('disk');
+  });
+
+  it('tells a dead Byparr apart from a Pixnoy challenge', async () => {
+    const failing = (error: Error): PixnoyProvider =>
+      provider({ getPost: async () => Promise.reject(error) } as never);
+
+    for (const message of [
+      'Byparr solver is unreachable',
+      'Byparr solver returned HTTP 502',
+      'Byparr solver returned a non-JSON body',
+    ]) {
+      await expect(failing(new ChallengeError(message, 'u')).fetchItem('1')).rejects.toThrow(
+        SolverUnavailableError,
+      );
+    }
+    await expect(
+      failing(new ChallengeError('Byparr solver failed: timeout', 'u')).fetchItem('1'),
+    ).rejects.toThrow(SourceBusyError);
   });
 
   it('downloads media through the client', async () => {

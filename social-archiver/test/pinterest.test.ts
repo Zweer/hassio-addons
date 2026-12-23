@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { captureWarnings } from './logging.js';
 import {
   extractAppVersion,
   parseSearchPage,
@@ -296,7 +297,7 @@ describe('PinterestProvider.fetch (mocked fetch)', () => {
     // Session bootstrap now retries with backoff, so drive timers to avoid the
     // real delay while still asserting the final clear error.
     vi.useFakeTimers();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = captureWarnings();
     try {
       const fetchStub = vi.fn(async () =>
         new Response(
@@ -518,7 +519,7 @@ describe('PinterestProvider.solveSession retry', () => {
 
   it('retries after unusable solves and succeeds on a later attempt', async () => {
     vi.useFakeTimers();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = captureWarnings();
     try {
       const v1Responses = [missingCsrf(), missingAppVersion(), usable()];
       let v1Idx = 0;
@@ -548,7 +549,7 @@ describe('PinterestProvider.solveSession retry', () => {
 
   it('throws the clear csrftoken error only after exhausting attempts', async () => {
     vi.useFakeTimers();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = captureWarnings();
     try {
       let v1Calls = 0;
       const fetchStub = vi.fn(async (input: string | URL | Request) => {
@@ -662,7 +663,7 @@ describe('PinterestProvider shared session (one solve per run, re-solve on stale
   });
 
   it('re-solves once on an HTTP 403 from BaseSearchResource and retries that query', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = captureWarnings();
     try {
       let v1Calls = 0;
       let resourceCalls = 0;
@@ -703,7 +704,7 @@ describe('PinterestProvider shared session (one solve per run, re-solve on stale
   });
 
   it('surfaces the error without re-solving when the retry also hits 401', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = captureWarnings();
     try {
       let v1Calls = 0;
       const fetchStub = vi.fn(async (input: string | URL | Request) => {
@@ -729,7 +730,7 @@ describe('PinterestProvider shared session (one solve per run, re-solve on stale
   });
 
   it('does NOT re-solve on a non-stale error (HTTP 500)', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = captureWarnings();
     try {
       let v1Calls = 0;
       const fetchStub = vi.fn(async (input: string | URL | Request) => {
@@ -759,7 +760,7 @@ describe('PinterestProvider shared session (one solve per run, re-solve on stale
     // A failed FIRST solve must not poison the rest of the run: the cached
     // session promise is cleared on rejection, so the next query re-solves.
     vi.useFakeTimers();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = captureWarnings();
     try {
       let v1Calls = 0;
       const fetchStub = vi.fn(async (input: string | URL | Request) => {

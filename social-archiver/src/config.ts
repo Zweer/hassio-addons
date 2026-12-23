@@ -5,6 +5,9 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { getLogger, type LogLevel, parseLogLevel } from './log.js';
+
+const log = getLogger('config');
 
 /** What to do with the folders written by the old StoryNavigation source. */
 export type MigrateMode = 'off' | 'dry-run' | 'delete';
@@ -67,6 +70,8 @@ export interface Config {
    * cold-start solve (the stealth browser can take 2-3 min under load).
    */
   byparrTimeoutMs?: number;
+  /** Minimum level written to the log (`SA_LOG_LEVEL`, default `info`). */
+  logLevel: LogLevel;
   /** Seconds between progress log lines and Home Assistant updates. */
   progressIntervalSeconds: number;
   /**
@@ -139,12 +144,12 @@ function resolveList(
     try {
       const fromFile = parseListFile(readFileSync(filePath, 'utf8'));
       if (fromFile.length > 0) return fromFile;
-      console.warn(
-        `[social-archiver] ${fileVar} (${filePath}) had no usable entries — falling back to ${inlineVar}.`,
+      log.warn(
+        `${fileVar} (${filePath}) had no usable entries — falling back to ${inlineVar}.`,
       );
     } catch (err) {
-      console.warn(
-        `[social-archiver] Could not read ${fileVar} (${filePath}): ${err instanceof Error ? err.message : String(err)} — falling back to ${inlineVar}.`,
+      log.warn(
+        `Could not read ${fileVar} (${filePath}): ${err instanceof Error ? err.message : String(err)} — falling back to ${inlineVar}.`,
       );
     }
   }
@@ -202,6 +207,17 @@ export function applySourceFlags(sources: SourceName[], argv: string[]): SourceN
     );
   }
   return result;
+}
+
+function parseLevel(raw: string | undefined): LogLevel {
+  if (raw === undefined || raw.trim() === '') return 'info';
+  const level = parseLogLevel(raw);
+  if (!level) {
+    throw new ConfigError(
+      `SA_LOG_LEVEL must be one of debug, info, warning, error (got "${raw}").`,
+    );
+  }
+  return level;
 }
 
 const MIGRATE_MODES: readonly MigrateMode[] = ['off', 'dry-run', 'delete'];
@@ -281,6 +297,7 @@ export function loadConfig(
     requestDelayMs: parseInt10(env.SA_REQUEST_DELAY_MS, 1500),
     notifyEmpty: parseBool(env.SA_NOTIFY_EMPTY, false),
     outputDir: (env.SA_OUTPUT_DIR ?? '/share/social-archiver').trim(),
+    logLevel: parseLevel(env.SA_LOG_LEVEL),
     progressIntervalSeconds: Math.max(5, parseInt10(env.SA_PROGRESS_INTERVAL_SECONDS, 60)),
   };
 

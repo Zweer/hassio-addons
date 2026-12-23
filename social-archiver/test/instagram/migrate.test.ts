@@ -6,18 +6,22 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrateAccounts, planMigration } from '../../src/instagram/migrate.js';
 import { StateStore } from '../../src/instagram/state.js';
 import { Storage } from '../../src/storage.js';
+import { memoryLogger } from '../logging.js';
 
 let dir: string;
 let storage: Storage;
 let state: StateStore;
 let logs: string[];
+let mlog: ReturnType<typeof memoryLogger>['log'];
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'sa-migrate-'));
   storage = new Storage({ outputDir: dir, requestDelayMs: 0 });
   state = new StateStore(join(dir, '.state'));
   await state.load();
-  logs = [];
+  const m = memoryLogger();
+  logs = m.lines;
+  mlog = m.log.child('migrate');
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -70,7 +74,7 @@ describe('migrateAccounts', () => {
       storage,
       state,
       mode: 'delete',
-      log: (m) => logs.push(m),
+      log: mlog,
     });
 
     expect(r.action).toBe('blocked');
@@ -86,19 +90,19 @@ describe('migrateAccounts', () => {
       storage,
       state,
       mode: 'dry-run',
-      log: (m) => logs.push(m),
+      log: mlog,
     });
 
     expect(r.action).toBe('dry-run');
-    expect(logs).toContain('[migrate:nasa] would delete 2026-01-01_4047129633062088525');
-    expect(logs).toContain('[migrate:nasa] would delete 2026-01-02_4047129633062088526');
+    expect(logs.some((l) => l.endsWith('[migrate/nasa] would delete 2026-01-01_4047129633062088525'))).toBe(true);
+    expect(logs.some((l) => l.endsWith('[migrate/nasa] would delete 2026-01-02_4047129633062088526'))).toBe(true);
     expect(exists('nasa', '2026-01-01_4047129633062088525')).toBe(true);
   });
 
   it('dry-run also shows the plan of an incomplete account, marked as waiting', async () => {
     await seed();
 
-    await migrateAccounts(['nasa'], { storage, state, mode: 'dry-run', log: (m) => logs.push(m) });
+    await migrateAccounts(['nasa'], { storage, state, mode: 'dry-run', log: mlog });
 
     expect(logs.some((l) => l.includes('would delete 2026-01-01_4047129633062088525 (once complete)'))).toBe(true);
     expect(exists('nasa', '2026-01-01_4047129633062088525')).toBe(true);
@@ -113,7 +117,7 @@ describe('migrateAccounts', () => {
       storage,
       state,
       mode: 'delete',
-      log: (m) => logs.push(m),
+      log: mlog,
     });
 
     expect(results.map((r) => r.action)).toEqual(['deleted', 'blocked']);
@@ -131,7 +135,7 @@ describe('migrateAccounts', () => {
     expect(storage.accountArchivedIds('nasa').has('111')).toBe(true);
     state.account('nasa').backlogComplete = true;
 
-    await migrateAccounts(['nasa'], { storage, state, mode: 'delete', log: () => {} });
+    await migrateAccounts(['nasa'], { storage, state, mode: 'delete', log: mlog });
 
     expect(storage.accountArchivedIds('nasa').has('111')).toBe(false);
   });

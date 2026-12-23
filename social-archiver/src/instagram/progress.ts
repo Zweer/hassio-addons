@@ -7,8 +7,33 @@
  * (already archived posts are excluded from the total).
  */
 
-/** Where the run is. */
-export type RunPhase = 'idle' | 'discovering' | 'downloading' | 'migrating' | 'done' | 'error';
+import { formatClock } from '../log.js';
+
+/**
+ * Where the run is. Active phases (a run is going on): `discovering`,
+ * `downloading`, `migrating`. Final ones: `done`, `error` (an account failed or
+ * the run was cut short, see `stopReason`), `stopped` (SIGTERM). `idle` only
+ * before the first phase starts.
+ */
+export type RunPhase =
+  | 'idle'
+  | 'discovering'
+  | 'downloading'
+  | 'migrating'
+  | 'done'
+  | 'error'
+  | 'stopped';
+
+/** Every phase, in a stable order (the Home Assistant enum options). */
+export const RUN_PHASES: readonly RunPhase[] = [
+  'idle',
+  'discovering',
+  'downloading',
+  'migrating',
+  'done',
+  'error',
+  'stopped',
+];
 
 /** Progress of one account in the download phase. */
 export interface AccountProgress {
@@ -28,6 +53,8 @@ export interface AccountProgress {
   /** Given up in this run (kept for the next run). */
   failed: number;
   percent: number;
+  /** Set when the account failed and was skipped in this run. */
+  error?: string;
 }
 
 /** Global figures plus per-account detail. */
@@ -47,6 +74,10 @@ export interface ProgressSnapshot {
   etaMs: number | null;
   /** Expected finish time (ISO 8601); `null` while the ETA is unknown. */
   etaAt: string | null;
+  /** Accounts that failed and were skipped in this run. */
+  failedAccounts: string[];
+  /** Why the run stopped early (safety switch, Byparr down), if it did. */
+  stopReason: string | null;
   accounts: AccountProgress[];
 }
 
@@ -74,9 +105,23 @@ export class ProgressTracker {
     this.window = Math.max(2, options.window ?? 30);
   }
 
+  private reason: string | null = null;
+
   setPhase(phase: RunPhase): void {
     this.phase = phase;
-    if (phase === 'done' || phase === 'idle' || phase === 'error') this.current = null;
+    if (phase === 'done' || phase === 'idle' || phase === 'error' || phase === 'stopped') {
+      this.current = null;
+    }
+  }
+
+  /** The run was cut short: record why (shown in the log, Discord and Home Assistant). */
+  setStopReason(reason: string): void {
+    this.reason = reason;
+  }
+
+  /** The account failed and is skipped for this run. */
+  failAccount(username: string, error: string): void {
+    this.ensure(username).error = error;
   }
 
   setCurrentAccount(username: string | null): void {
@@ -146,6 +191,8 @@ export class ProgressTracker {
       avgMsPerPost,
       etaMs,
       etaAt: etaMs === null ? null : new Date(this.now() + etaMs).toISOString(),
+      failedAccounts: accounts.filter((a) => a.error !== undefined).map((a) => a.username),
+      stopReason: this.reason,
       accounts,
     };
   }
@@ -187,29 +234,47 @@ export function formatDuration(ms: number | null): string {
   return `${totalSeconds}s`;
 }
 
-/** One log line per account plus a global one, for the periodic progress log. */
-export function formatProgress(snapshot: ProgressSnapshot): string[] {
-  const lines: string[] = [];
+/** Lines of the periodic progress log, each with the account it is about (or none). */
+export interface ProgressLine {
+  account?: string;
+  text: string;
+}
+
+/**
+ * The periodic progress log: one line per active account and a global one.
+ * The ETA is shown as local clock time (`HH:MM`, with the date when not today).
+ */
+export function formatProgress(
+  snapshot: ProgressSnapshot,
+  now: Date = new Date(),
+  timeZone?: string,
+): ProgressLine[] {
+  const lines: ProgressLine[] = [];
   if (snapshot.phase === 'discovering') {
     for (const a of snapshot.accounts) {
-      if (a.discoveryDone) continue;
-      const estimate = a.estimatedTotal ? ` of ~${a.estimatedTotal}` : '';
-      lines.push(`[progress] discovering @${a.username}: ${a.discovered}${estimate} posts found`);
+      if (a.discoveryDone || a.error !== undefined) continue;
+      const estimate = a.estimatedTotal ? ` (~${a.estimatedTotal} at the last discovery)` : '';
+      lines.push({ account: a.username, text: `discovery: ${a.discovered} posts so far${estimate}` });
     }
     return lines;
   }
+  if (snapshot.phase !== 'downloading') return lines;
   for (const a of snapshot.accounts) {
-    if (a.total === 0 && a.alreadyArchived === 0) continue;
-    lines.push(
-      `[progress] @${a.username}: ${a.done}/${a.total} (${a.percent}%)` +
-        `${a.failed ? `, ${a.failed} failed` : ''}, ${a.alreadyArchived} already archived`,
-    );
+    if (a.total === 0) continue;
+    lines.push({
+      account: a.username,
+      text: `${a.done}/${a.total} (${a.percent}%)${a.failed ? `, ${a.failed} failed` : ''}`,
+    });
   }
-  lines.push(
-    `[progress] TOTAL ${snapshot.phase}: ${snapshot.done}/${snapshot.total} ` +
-      `(${snapshot.percent}%), ETA ${formatDuration(snapshot.etaMs)}` +
-      `${snapshot.etaAt ? ` (${snapshot.etaAt})` : ''}` +
-      `${snapshot.currentAccount ? `, now @${snapshot.currentAccount}` : ''}`,
-  );
+  const eta =
+    snapshot.etaMs === null
+      ? 'ETA ?'
+      : `ETA ${formatDuration(snapshot.etaMs)}${snapshot.etaAt ? ` (${formatClock(new Date(snapshot.etaAt), now, timeZone)})` : ''}`;
+  lines.push({
+    text:
+      `progress ${snapshot.percent}% · ${snapshot.done}/${snapshot.total}` +
+      `${snapshot.failed ? ` · ${snapshot.failed} failed` : ''} · ${eta}` +
+      `${snapshot.currentAccount ? ` · now @${snapshot.currentAccount}` : ''}`,
+  });
   return lines;
 }

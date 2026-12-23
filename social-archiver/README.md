@@ -113,6 +113,7 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | `instagram.page_delay_ms` | `SA_INSTAGRAM_PAGE_DELAY_MS` | pause between feed pages; `0`/unset = 2.5-4 s |
 | `instagram.migrate_legacy` | `SA_INSTAGRAM_MIGRATE` | `off` (default), `dry-run` or `delete`: legacy StoryNavigation folders |
 | `progress_interval_seconds` | `SA_PROGRESS_INTERVAL_SECONDS` | progress log + Home Assistant update period (default 60) |
+| `log_level` | `SA_LOG_LEVEL` | `debug`, `info` (default), `warning` or `error` |
 | — | `SA_MQTT_URL`, `SA_MQTT_USERNAME`, `SA_MQTT_PASSWORD` | local runs only: MQTT broker for the Home Assistant sensors (on Home Assistant the Supervisor provides it) |
 | `pinterest.queries` | `SA_PINTEREST_QUERIES` / `_FILE` | seed search queries |
 | `pinterest.depth` | `SA_PINTEREST_DEPTH` | 1-based; 0 is an error |
@@ -152,27 +153,91 @@ two phases.
    fails three times is left for the next pass; one that is gone from the site
    counts as done.
 
+**Failing accounts.** An account Pixnoy cannot serve (unknown or private
+profile: `Profile unavailable (code 403, 21408)`, or a feed error) is tried
+once per pass, marked in the state with `lastError` and `since` (first
+failure), skipped for the rest of the pass and reported in the summary, on
+Discord and in the Home Assistant sensors. It never blocks the other accounts.
+
+**Safety switch.** The download stops for the pass, keeps its state and ends
+with status `error` and a reason when Pixnoy keeps refusing: 20 rate limits in
+a row without any success, or 30 minutes of cumulated pauses. It also stops at
+once when Byparr cannot be reached. The next pass continues from there.
+
 Defaults are polite (2 workers, a pause after each post and page). A full
 8000-post account is roughly 20 hours at 2 workers: Byparr time is the cost.
 The run can be stopped at any time (SIGTERM): it finishes the posts in flight
 and keeps its state.
 
-### Progress
+### Logs and progress
 
-Every `progress_interval_seconds` the run logs, per account and globally, the
-percentage, the posts done/total and the ETA:
+Every line is `YYYY-MM-DD HH:MM:SS TZ LEVEL [tag] message`, in local time, with
+the level coloured (`NO_COLOR` turns colours off). The tag is the source or the
+service: `[instagram]`, `[instagram/<account>]`, `[pinterest]`,
+`[pinterest/<query>]`, `[ha]`, `[discord]`, `[migrate/<account>]`, `[config]`
+and `[run]` for the run itself. `log_level` sets the threshold; `debug` adds
+every feed page and every saved post. A real run, one account unavailable:
 
 ```
-[progress] @mixeriofficial: 1240/8309 (14.9%), 0 already archived
-[progress] TOTAL downloading: 1240/8309 (14.9%), ETA 18h 40m (2026-12-24T07:51:00.000Z), now @mixeriofficial
+2026-12-23 16:01:46 CET INFO  [instagram] start: 2 account(s) through Pixnoy, 2 worker(s), Byparr http://100.117.95.54:8191
+2026-12-23 16:01:46 CET INFO  [instagram] ── discovery: 2 account(s) ──
+2026-12-23 16:01:46 CET INFO  [instagram/eule_emma_] discovery: start, full feed from the first page
+2026-12-23 16:01:46 CET ERROR [instagram/eule_emma_] discovery failed, skipped this run: Profile unavailable: eule_emma_ (code 403, 21408) (failing since 2026-12-23 16:01:46 CET)
+2026-12-23 16:01:46 CET INFO  [instagram/nasaroman] discovery: start, full feed from the first page
+2026-12-23 16:01:47 CET INFO  [instagram/nasaroman] discovery: done (end of the feed), 14 posts known, 14 new in 2 page(s)
+2026-12-23 16:01:47 CET INFO  [instagram] discovery finished: 14 post(s) to download, first estimate ~2m (16:03), 1 account(s) skipped
+2026-12-23 16:01:47 CET INFO  [instagram] ── download: 14 post(s) to fetch from 1 account(s), 0 already archived, 2 worker(s) ──
+2026-12-23 16:02:46 CET INFO  [instagram/nasaroman] 4/14 (28.6%)
+2026-12-23 16:02:46 CET INFO  [instagram] progress 28.6% · 4/14 · ETA 2m (16:04) · now @nasaroman
+2026-12-23 16:04:25 CET INFO  [instagram] ── download: done, 14 saved, 0 left for a later run ──
+2026-12-23 16:04:25 CET WARN  [instagram] ── summary: run done, 14 post(s) saved (36 file(s)), 1 account(s) skipped: eule_emma_ ──
+2026-12-23 16:04:25 CET INFO  [instagram] monitoring: next runs read only the newest pages of nasaroman
 ```
 
-The **total** is the posts to download in this pass (everything discovered
-minus what is already archived), over all accounts. The **ETA** is the moving
-average (last 30 posts) of the wall-clock time between two completed posts,
-times the posts left; it is `?` until two posts are done. While discovering,
-Pixnoy gives no post count, so the log shows the posts found so far (and the
-total of the previous discovery as an estimate, once known).
+Discovery says when each account starts and ends, how many posts it knows and
+why it ended (`end of the feed` for a full discovery, `no new posts in 2 pages`
+for the monitoring of an account that is already complete). A long discovery
+logs a line every 25 pages, and the progress log shows the posts found so far.
+
+The progress line comes every `progress_interval_seconds` during the download:
+percentage, posts done/total, ETA in local time (with the date when it is not
+today) and the account being downloaded. The **total** is the posts to download
+in this pass (everything discovered minus what is already archived), over all
+accounts. The **ETA** is the moving average (last 30 posts) of the wall-clock
+time between two completed posts, times the posts left; it is `?` until two
+posts are done. The first estimate, at the end of discovery, uses the pace of
+the previous pass (or a guess on the very first one).
+
+At the end: the download banner, a summary (saved, not saved, skipped
+accounts), and which accounts are now only monitored and which still have a
+backlog.
+
+### Discord
+
+With `discord_webhook_url` set, Instagram sends two messages: one when
+discovery ends (posts to download, estimated time, skipped accounts; silent on
+a quiet daily run unless `notify_empty`) and one at the end of the run (new
+posts per account with a few previews, errors, skipped accounts, early stop and
+posts left). Pinterest results go in the same end-of-run message.
+
+### Run status
+
+`sensor.social_archiver_instagram_status` (see [DOCS.md](DOCS.md#home-assistant-sensors-mqtt)):
+
+| Status | Meaning |
+| --- | --- |
+| `idle` | the run started and has not begun discovering yet |
+| `discovering` | **active**: reading the feeds |
+| `downloading` | **active**: downloading posts |
+| `migrating` | **active**: deleting legacy folders (only with `migrate_legacy`) |
+| `done` | finished cleanly |
+| `error` | finished, but an account was skipped or the download stopped early (`reason` attribute) |
+| `stopped` | stopped by SIGTERM; the next start resumes |
+
+Only `discovering`, `downloading` and `migrating` mean a run is going on. An
+automation that must not start a second run can test
+`status not in [discovering, downloading, migrating]`. When the addon dies
+without closing, every entity is `unavailable` (MQTT last will).
 
 ### Home Assistant sensors
 

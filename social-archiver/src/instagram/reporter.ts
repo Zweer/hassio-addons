@@ -1,3 +1,4 @@
+import type { Logger } from '../log.js';
 import { type ProgressSnapshot, type ProgressTracker, formatProgress } from './progress.js';
 
 /** Where a snapshot goes besides the log (Home Assistant). */
@@ -6,38 +7,45 @@ export interface SnapshotSink {
 }
 
 /**
- * Logs the progress, and pushes it to the sink, on a fixed interval and once
- * more when stopped. A failing sink never stops the run.
+ * Logs the progress (under `[instagram]`, per-account lines under
+ * `[instagram/<account>]`) and pushes it to the sink, on a fixed interval and
+ * on demand. A failing sink never stops the run.
  */
 export class ProgressReporter {
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     private readonly tracker: ProgressTracker,
-    private readonly log: (message: string) => void,
+    private readonly log: Logger,
     private readonly intervalMs: number,
     private readonly sink?: SnapshotSink,
+    private readonly now: () => Date = () => new Date(),
   ) {}
 
   start(): void {
     this.timer = setInterval(() => void this.report(), this.intervalMs);
-    void this.report();
   }
 
-  /** Report now (also called on phase changes). */
+  /** Log the progress lines and publish the snapshot. */
   async report(): Promise<void> {
-    const snapshot = this.tracker.snapshot();
-    for (const line of formatProgress(snapshot)) this.log(line);
+    for (const line of formatProgress(this.tracker.snapshot(), this.now())) {
+      (line.account ? this.log.child(line.account) : this.log).info(line.text);
+    }
+    await this.publish();
+  }
+
+  /** Publish the snapshot without logging (phase changes). */
+  async publish(): Promise<void> {
     try {
-      await this.sink?.publish(snapshot);
+      await this.sink?.publish(this.tracker.snapshot());
     } catch (err) {
-      this.log(`[ha] publishing the progress failed: ${(err as Error).message}`);
+      this.log.warn(`publishing the progress to Home Assistant failed: ${(err as Error).message}`);
     }
   }
 
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
-    await this.report();
+    await this.publish();
   }
 }

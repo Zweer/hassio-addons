@@ -34,6 +34,7 @@ options:
   request_delay_ms: 1500
   notify_empty: false
   progress_interval_seconds: 60
+  log_level: info
   sources: []
 schema:
   instagram:
@@ -57,6 +58,7 @@ schema:
   byparr_url: url?
   byparr_timeout_ms: int(1000,600000)?
   progress_interval_seconds: int(5,3600)
+  log_level: list(debug|info|warning|error)
   sources:
     - list(instagram|pinterest)
 environment: {}
