@@ -176,8 +176,17 @@ See the examples file for both approaches.
 
 ## Logs
 
-Logs are visible in the Home Assistant addon log panel, each line prefixed
-`[git-sync]`. A run exits `0` on success and non-zero on conflict/error.
+Logs are visible in the Home Assistant addon log panel, one line per event in
+the format shared by every addon of this repository:
+
+```
+2026-12-23 14:02:11 CET INFO  [git-sync] ── PULL ──
+2026-12-23 14:02:12 CET OK    [git-sync] pulled 3 file(s)
+2026-12-23 14:02:12 CET ERROR [git-sync] CONFLICT: remote ahead of local, pull needed (push rejected, NOT force-pushed)
+```
+
+Local time, a coloured level (`INFO`, `OK`, `WARN`, `ERROR`), then the message.
+A run exits `0` on success and non-zero on conflict/error.
 
 ## Credits
 
