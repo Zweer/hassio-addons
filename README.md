@@ -82,6 +82,30 @@ https://github.com/Zweer/hassio-addons
 | RPi4 8GB | 8GB | ✅ (pool_size=2) |
 | NUC / Mini-PC | 8-16GB | ✅ Full features |
 
+## Development
+
+### Shared logging
+
+The addon scripts log in one format, the same as the Node addons:
+
+```
+2026-12-23 14:02:11 CET INFO  [git-sync] PULL: fetching origin/main
+```
+
+Local time, a coloured fixed-width level (`NO_COLOR` turns colours off), the
+tag, the message; errors on stderr; `LOG_LEVEL` (`debug`, `info`, `warning`,
+`error`) sets the threshold. The canonical implementation is
+[`shared/log.sh`](shared/log.sh) (functions `log_info`, `log_debug`, `log_warn`,
+`log_error`, `log_step`, `log_ok`, `log_die`; bash and POSIX sh).
+
+Each addon is built from its own folder, so an addon that uses it keeps an
+identical copy as `<addon>/log.sh`. Edit only `shared/log.sh`, then run
+`scripts/sync-shared.sh` to refresh the copies (`--add <addon>` to start using
+it in a new addon). The Lint job runs `scripts/sync-shared.sh --check` and fails
+when a copy drifts, and tests `shared/log.sh` under bash and POSIX sh
+(`shared/test_log.sh`). A change to the shared file touches every addon that
+uses it, so each one gets its own release.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
