@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.3.1...social-archiver-v0.3.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **social-archiver:** update @zweer/shopify-client to 1.0.1 so a 429 tries Byparr first ([#134](https://github.com/Zweer/hassio-addons/issues/134)) ([47a01db](https://github.com/Zweer/hassio-addons/commit/47a01db11ad00bda3a6118e32100db67d6f9ca55))
+
 ## [0.3.1](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.3.0...social-archiver-v0.3.1) (2026-12-23)
 
 
