@@ -157,6 +157,43 @@ describe('ShopifyProvider', () => {
       expect(calls.at(-1)).toMatch(/^GET https:\/\/cdn\.shopify\.com\//);
     });
 
+    it('asks Byparr when the shop answers 429 local_rate_limited, before backing off', async () => {
+      const catalog = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'shopify-products.json'), 'utf8');
+      const calls: string[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+          const url = String(input);
+          const cookie = (init?.headers as Record<string, string> | undefined)?.Cookie;
+          calls.push(`${init?.method ?? 'GET'} ${url}${cookie ? ' (cookie)' : ''}`);
+          if (url === 'http://byparr:8191/v1') {
+            return Response.json({
+              status: 'ok',
+              solution: {
+                status: 200,
+                response: `<html><body><pre>${catalog}</pre></body></html>`,
+                userAgent: 'UA/1',
+                cookies: [{ name: '_shopify_essential', value: 'x' }],
+              },
+            });
+          }
+          if (url.startsWith('https://www.zuiki.it/products.json')) {
+            return cookie
+              ? new Response(catalog, { headers: { 'content-type': 'application/json' } })
+              : new Response('local_rate_limited', { status: 429 });
+          }
+          throw new Error(`unexpected request ${url}`);
+        }),
+      );
+      const provider = new ShopifyProvider({ pageDelayMs: 0, byparrUrl: 'http://byparr:8191' });
+
+      const pages: Product[][] = [];
+      for await (const items of provider.catalog(SHOP)) pages.push(items);
+
+      expect(pages.flat()).toHaveLength(3);
+      expect(calls.filter((c) => c.startsWith('POST http://byparr:8191'))).toHaveLength(1);
+    });
+
     it('fails with a challenge error when the shop is protected and no Byparr is set', async () => {
       stubNetwork();
       const provider = new ShopifyProvider({ pageDelayMs: 0 });

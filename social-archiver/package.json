@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@zweer/pixnoy-client": "^1.1.0",
-    "@zweer/shopify-client": "^1.0.0",
+    "@zweer/shopify-client": "^1.0.1",
     "mqtt": "^5.18.1"
   },
   "devDependencies": {
