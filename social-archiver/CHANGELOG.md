@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.3.2...social-archiver-v0.3.3) (2026-12-28)
+
+
+### Features
+
+* **social-archiver:** webp thumbnails of the archived images, inline and as a backfill mode ([#140](https://github.com/Zweer/hassio-addons/issues/140)) ([309fe53](https://github.com/Zweer/hassio-addons/commit/309fe53461520b585f311f85abf8b0e242b3344a))
+
 ## [0.3.2](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.3.1...social-archiver-v0.3.2) (2026-12-25)
 
 
