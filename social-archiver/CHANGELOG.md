@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.3.3...social-archiver-v0.3.4) (2026-12-28)
+
+
+### Features
+
+* **social-archiver:** thumbnail backfill after the archive pass and fixed 755/644 permissions ([#145](https://github.com/Zweer/hassio-addons/issues/145)) ([3300c1c](https://github.com/Zweer/hassio-addons/commit/3300c1cfb5c06fbfea89331e8c49623251588b7a))
+
 ## [0.3.3](https://github.com/Zweer/hassio-addons/compare/social-archiver-v0.3.2...social-archiver-v0.3.3) (2026-12-28)
 
 
