@@ -79,6 +79,17 @@ updates:
       - "dependencies"
       - "docker"
 
+  - package-ecosystem: "docker"
+    directory: "/social-archiver-web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "fix(social-archiver-web)"
+    labels:
+      - "dependencies"
+      - "docker"
+
   # npm (TypeScript deps of the social-archiver addon)
   - package-ecosystem: "npm"
     directory: "/social-archiver"

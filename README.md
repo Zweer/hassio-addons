@@ -63,6 +63,18 @@ Append-only [restic](https://restic.net) REST server ([rest-server](https://gith
 
 See [`restic-server/DOCS.md`](restic-server/DOCS.md) for the network model and client setup.
 
+### 🖼️ [Social Archiver Web](social-archiver-web/)
+
+Read-only [nginx](https://nginx.org) that serves the images archived by Social Archiver (`/share/social-archiver`) to a web portal.
+
+- Share mapped read-only; `GET`/`HEAD` only, image extensions only, no listing, no dot-files, path traversal blocked
+- `/files/<path relative to /share/social-archiver>` plus `/health` for the HA watchdog (503 when the share is missing)
+- `ETag`, `Range`, long-lived `Cache-Control`; thumbnails by convention in `thumbs/<name>.webp`
+- Standard port mapping (8080, changeable in the Network section). **No authentication**: keep it behind cloudflared with Cloudflare Access, never expose it directly on the Internet
+- aarch64 + amd64
+
+See [`social-archiver-web/DOCS.md`](social-archiver-web/DOCS.md) for the URLs and the network model.
+
 ## Installation
 
 Add this repository to your Home Assistant addon store:
