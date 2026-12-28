@@ -102,7 +102,11 @@ missing thumbnails, then exit. It needs no state file (a thumbnail that exists
 and is not older than its image is done), writes through `.partial` + rename,
 and stops by itself at `thumbnails.stop_at` (for example `07:30`), so a Home
 Assistant automation can start it at 05:30 every night until the log says
-`0 to do`. See [DOCS.md](DOCS.md#thumbnails).
+`0 to do`. HA cannot change `mode` from an automation, so for the same
+effect with `mode: archive` set `thumbnails.backfill_after_archive` and
+`stop_at`: the backfill runs after the archive pass, never changes its result.
+The archiver sets umask 022: folders 755, files 644 (thumbnails included). See
+[DOCS.md](DOCS.md#thumbnails).
 
 ## Pinterest traversal semantics
 
@@ -156,7 +160,8 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | `shopify.page_delay_ms` | `SA_SHOPIFY_PAGE_DELAY_MS` | pause between catalog pages (default 3000) |
 | `thumbnails.enabled` | `SA_THUMBNAILS_ENABLED` | webp thumbnail (600 px, q75) of every image saved, in `thumbs/` (default true) |
 | `thumbnails.concurrency` | `SA_THUMBNAILS_CONCURRENCY` | backfill jobs, 1 or 2 (default 1) |
-| `thumbnails.stop_at` | `SA_THUMBNAILS_STOP_AT` | `HH:MM` local; the backfill stops by itself (default: run to the end) |
+| `thumbnails.backfill_after_archive` | `SA_THUMBNAILS_BACKFILL_AFTER_ARCHIVE` | after the archiving pass, build the missing thumbnails until `stop_at` (default false) |
+| `thumbnails.stop_at` | `SA_THUMBNAILS_STOP_AT` | `HH:MM` local time (HA time zone); the backfill stops by itself (default: run to the end in `mode: thumbs`; required for `backfill_after_archive`) |
 | `mode` | `SA_MODE` | `archive` (default) or `thumbs`: only build the missing thumbnails, then exit |
 | `request_delay_ms` | `SA_REQUEST_DELAY_MS` | gentle-on-source delay |
 | `discord_webhook_url` | `SA_DISCORD_WEBHOOK_URL` | optional |

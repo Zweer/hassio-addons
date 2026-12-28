@@ -39,8 +39,12 @@ configuration:
       archiviate, salvate in una cartella "thumbs" accanto alle immagini.
       "enabled": crea una miniatura per ogni immagine salvata (predefinito
       acceso). "concurrency": lavori in parallelo del backfill, 1 o 2
-      (predefinito 1). "stop_at": HH:MM (24 ore, ora locale) a cui il backfill
-      si ferma da solo; vuoto = prosegue fino alla fine.
+      (predefinito 1). "backfill_after_archive": se acceso, dopo il giro di
+      archiviazione l'app continua a creare le miniature mancanti
+      dell'archivio esistente fino a "stop_at" (predefinito spento; nessun
+      backfill se "stop_at" è vuoto o già passato). "stop_at": HH:MM (24 ore,
+      ora locale del fuso orario di Home Assistant) a cui il backfill si ferma
+      da solo; con mode "thumbs", vuoto = prosegue fino alla fine.
   mode:
     name: Modalità
     description: >-

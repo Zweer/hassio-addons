@@ -227,7 +227,7 @@ describe('thumbnails and mode', () => {
   it('defaults: archive mode, thumbnails on, one job, no stop time', () => {
     const c = loadConfig({}, []);
     expect(c.mode).toBe('archive');
-    expect(c.thumbnails).toEqual({ enabled: true, concurrency: 1 });
+    expect(c.thumbnails).toEqual({ enabled: true, concurrency: 1, backfillAfterArchive: false });
   });
 
   it('reads the options, caps the jobs at 2', () => {
@@ -236,7 +236,8 @@ describe('thumbnails and mode', () => {
       [],
     );
     expect(c.mode).toBe('thumbs');
-    expect(c.thumbnails).toEqual({ enabled: false, concurrency: 2, stopAt: '07:30' });
+    expect(c.thumbnails).toEqual({ enabled: false, concurrency: 2, backfillAfterArchive: false, stopAt: '07:30' });
+    expect(loadConfig({ SA_THUMBNAILS_BACKFILL_AFTER_ARCHIVE: 'true' }, []).thumbnails.backfillAfterArchive).toBe(true);
   });
 
   it('rejects a bad mode or stop time', () => {

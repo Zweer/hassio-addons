@@ -67,6 +67,9 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_THUMBNAILS_CONCURRENCY
   SA_THUMBNAILS_CONCURRENCY=$(jq -r '.thumbnails.concurrency // 1' "$HASSIO_CONFIG")
 
+  export SA_THUMBNAILS_BACKFILL_AFTER_ARCHIVE
+  SA_THUMBNAILS_BACKFILL_AFTER_ARCHIVE=$(jq -r '.thumbnails.backfill_after_archive // false' "$HASSIO_CONFIG")
+
   export SA_THUMBNAILS_STOP_AT
   SA_THUMBNAILS_STOP_AT=$(jq -r '.thumbnails.stop_at // empty' "$HASSIO_CONFIG")
 
