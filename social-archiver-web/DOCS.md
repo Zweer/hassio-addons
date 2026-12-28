@@ -41,7 +41,7 @@ same name and the `.webp` extension:
 ## What is served
 
 - Only the extensions `jpg`, `jpeg`, `png`, `webp` and `gif`. Everything else
-  (`*.yaml`, `state.json`, `*.partial`, `*.fail`, lock files, videos) answers `404`.
+  (`*.yaml`, `state.json`, `*.partial` files and folders, `*.fail`, lock files, videos) answers `404`.
 - Nothing with a dot-name (`.social-archiver`, hidden files), no directory
   listing, no symbolic links, nothing outside `/share/social-archiver`. Path
   traversal (`..`, `%2e%2e`, double encoding) is rejected.
