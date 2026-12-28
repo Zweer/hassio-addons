@@ -1,7 +1,7 @@
 # Node.js comes from the official image instead of nvm: per-arch, pinned and
 # reproducible, with no network fetch at build time. Dependabot bumps both
 # FROM lines (docker ecosystem on /kirocrew).
-FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
 FROM ghcr.io/kirodotdev/kirocrew:0.16.1@sha256:a7c5bc8472bb7bffb5e83c39094a5e4863482d9aed706bbb67fdc11d847e3bbc
 
