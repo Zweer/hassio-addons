@@ -12,13 +12,17 @@ Access**, which authenticates the visitors; the owner sets up that bridge to the
 public network (tunnel route and Access policy) separately. **Never expose the
 port directly on the Internet** (no router port forward, no public IP).
 
-The addon publishes **TCP port 8080** with Home Assistant's standard port mapping
-(`ports: 8080/tcp: 8080`); nginx listens on `0.0.0.0:8080` inside the container.
-To use another host port, change it in the addon's **Network** section; there is
-no `port` option. The port is reachable on every host interface: the home LAN
+nginx listens on `0.0.0.0:8080` inside the container, and the addon publishes it
+on **host TCP port 8085** with Home Assistant's standard port mapping
+(`ports: 8080/tcp: 8085`; 8080 is often taken, e.g. by RomM). To use another
+host port, change it in the addon's **Network** section; there is no `port`
+option. The container port stays 8080: from other addons or from cloudflared
+running on the Home Assistant network use the internal address
+`http://<slug>:8080` (the addon's hostname on the Home Assistant network),
+not the host port. The port is reachable on every host interface: the home LAN
 and the tailnet as well, in plain HTTP. Use it only on networks you trust.
 
-Home Assistant's **watchdog** polls `http://[HOST]:[PORT:8080]/health` and
+Home Assistant's **watchdog** polls `http://[HOST]:[PORT:8080]/health` (`[PORT:8080]` is replaced by the host port mapped to container port 8080, so it follows the Network section) and
 restarts the addon if it stops answering with a success status.
 
 ## URLs

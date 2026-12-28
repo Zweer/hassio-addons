@@ -1,3 +1,3 @@
 network:
-  8080/tcp: Image server (HTTP, no authentication)
+  8080/tcp: Image server (HTTP, no authentication). Container port 8080, host port 8085 by default
 configuration: {}

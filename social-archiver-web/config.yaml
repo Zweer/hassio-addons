@@ -3,7 +3,7 @@ version: 1.0.0
 slug: social-archiver-web
 description: >-
   Read-only nginx that serves the images archived by Social Archiver
-  (/share/social-archiver) over HTTP on a mapped port (default 8080), for a web
+  (/share/social-archiver) over HTTP on a mapped port (default 8085), for a web
   portal. GET/HEAD only, images only, no listing, no authentication: keep it
   behind cloudflared with Cloudflare Access.
 url: https://github.com/Zweer/hassio-addons
@@ -14,9 +14,9 @@ startup: application
 boot: auto
 init: false
 ports:
-  8080/tcp: 8080
+  8080/tcp: 8085
 ports_description:
-  8080/tcp: Image server, no authentication (change the host port here if 8080 is taken)
+  8080/tcp: Image server, no authentication (container port 8080; change the host port here if 8085 is taken)
 watchdog: http://[HOST]:[PORT:8080]/health
 map:
   - type: share
