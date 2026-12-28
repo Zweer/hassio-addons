@@ -4,5 +4,6 @@
   "romm": "0.1.6",
   "git-sync": "1.1.4",
   "social-archiver": "0.3.2",
-  "restic-server": "3.1.1"
+  "restic-server": "3.1.1",
+  "social-archiver-web": "0.0.0"
 }

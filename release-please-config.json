@@ -57,6 +57,13 @@
       "extra-files": [
         "config.yaml"
       ]
+    },
+    "social-archiver-web": {
+      "component": "social-archiver-web",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "config.yaml"
+      ]
     }
   }
 }
