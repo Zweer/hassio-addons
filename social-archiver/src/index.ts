@@ -12,6 +12,9 @@ import { StateStore } from './instagram/state.js';
 import { PinterestProvider } from './providers/pinterest.js';
 import { runShopifySource } from './shopify/entry.js';
 import { Storage } from './storage.js';
+import { LockHeldError, acquireLock } from './thumbs/lock.js';
+import { runThumbsMode } from './thumbs/mode.js';
+import { Thumbnailer } from './thumbs/thumbnailer.js';
 import type { SourceResult } from './types.js';
 
 const sleep = (ms: number): Promise<void> =>
@@ -353,6 +356,20 @@ async function main(): Promise<void> {
   }
   configureLogging({ level: config.logLevel });
 
+  const controller = new AbortController();
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(sig, () => {
+      runLog.warn(`${sig} received: stopping after the posts in flight`);
+      controller.abort();
+    });
+  }
+
+  if (config.mode === 'thumbs') {
+    runLog.info(`mode thumbs: build the missing thumbnails in ${config.outputDir}`);
+    process.exitCode = (await runThumbsMode(config, controller.signal)).code;
+    return;
+  }
+
   const useInstagram = config.sources.includes('instagram');
   const usePinterest = config.sources.includes('pinterest');
   const useShopify = config.sources.includes('shopify');
@@ -368,32 +385,56 @@ async function main(): Promise<void> {
 
   runLog.info(`archive in ${config.outputDir}, log level ${config.logLevel}`);
 
+  // One archiver process at a time per archive (also keeps `mode: thumbs` out).
+  let lock;
+  try {
+    lock = await acquireLock(config.outputDir, { owner: 'archive' });
+  } catch (err) {
+    if (err instanceof LockHeldError) {
+      runLog.error(err.message);
+      process.exitCode = 1;
+      return;
+    }
+    throw err;
+  }
+  try {
+    await archive(config, controller.signal);
+  } finally {
+    await lock.release();
+  }
+}
+
+async function archive(config: Config, signal: AbortSignal): Promise<void> {
+  const useInstagram = config.sources.includes('instagram');
+  const usePinterest = config.sources.includes('pinterest');
+  const useShopify = config.sources.includes('shopify');
+  const thumbnailer = config.thumbnails.enabled ? new Thumbnailer() : undefined;
   const storage = new Storage({
     outputDir: config.outputDir,
     requestDelayMs: config.requestDelayMs,
+    ...(thumbnailer ? { thumbnailer } : {}),
   });
   const notifier = config.discordWebhookUrl
     ? new DiscordNotifier(config.discordWebhookUrl)
     : undefined;
 
   const results: SourceResult[] = [];
-  const controller = new AbortController();
-  for (const sig of ['SIGTERM', 'SIGINT'] as const) {
-    process.once(sig, () => {
-      runLog.warn(`${sig} received: stopping after the posts in flight`);
-      controller.abort();
-    });
-  }
   const notes: RunNotes[] = [];
-  if (useInstagram) notes.push(await runInstagram(config, storage, results, controller.signal, notifier));
-  if (usePinterest && !controller.signal.aborted) await runPinterest(config, storage, results);
-  if (useShopify && !controller.signal.aborted) {
-    notes.push(await runShopifySource(config, results, controller.signal, notifier));
+  if (useInstagram) notes.push(await runInstagram(config, storage, results, signal, notifier));
+  if (usePinterest && !signal.aborted) await runPinterest(config, storage, results);
+  if (useShopify && !signal.aborted) {
+    notes.push(await runShopifySource(config, results, signal, notifier, { ...(thumbnailer ? { thumbnailer } : {}) }));
   }
 
   const totalNew = results.reduce((s, r) => s + r.newItems, 0);
   const totalFiles = results.reduce((s, r) => s + r.newMediaFiles, 0);
   runLog.info(`finished: ${totalNew} new item(s), ${totalFiles} file(s)`);
+  if (thumbnailer) {
+    const { created, failed } = thumbnailer.stats;
+    const line = `thumbnails: ${created} created, ${failed} failed`;
+    if (failed > 0) getLogger('thumbs').warn(`${line} (see the warnings above)`);
+    else getLogger('thumbs').info(line);
+  }
 
   if (notifier) {
     try {

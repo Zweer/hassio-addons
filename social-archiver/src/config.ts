@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { getLogger, type LogLevel, parseLogLevel } from './log.js';
 import { normalizeShopUrl, shopKey } from './shopify/shop.js';
+import { STOP_AT_PATTERN } from './thumbs/stop.js';
 
 const log = getLogger('config');
 
@@ -58,6 +59,19 @@ export interface ShopifyConfig {
   pageDelayMs: number;
 }
 
+/** What the addon does when started: archive the sources, or build the missing thumbnails. */
+export type RunMode = 'archive' | 'thumbs';
+
+/** Thumbnails (webp, 600 px) of the archived images. */
+export interface ThumbnailsConfig {
+  /** Create a thumbnail for every image saved (and allow `mode: thumbs`). */
+  enabled: boolean;
+  /** Parallel jobs of the backfill (1 or 2). */
+  concurrency: number;
+  /** `HH:MM` local time at which the backfill stops by itself. */
+  stopAt?: string;
+}
+
 /** Every source the archiver knows, in run order. */
 export const ALL_SOURCES = ['instagram', 'pinterest', 'shopify'] as const;
 export type SourceName = (typeof ALL_SOURCES)[number];
@@ -68,6 +82,8 @@ export interface Config {
   instagram: InstagramConfig;
   pinterest: PinterestConfig;
   shopify: ShopifyConfig;
+  mode: RunMode;
+  thumbnails: ThumbnailsConfig;
   /** Optional Discord webhook for summaries. */
   discordWebhookUrl?: string;
   /** Delay between requests/downloads, to be gentle on the source (ms). */
@@ -259,6 +275,30 @@ function parseLevel(raw: string | undefined): LogLevel {
   return level;
 }
 
+function parseMode(raw: string | undefined): RunMode {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '') return 'archive';
+  if (value !== 'archive' && value !== 'thumbs') {
+    throw new ConfigError(`SA_MODE must be archive or thumbs (got "${raw}").`);
+  }
+  return value;
+}
+
+function parseThumbnails(env: NodeJS.ProcessEnv): ThumbnailsConfig {
+  const thumbnails: ThumbnailsConfig = {
+    enabled: parseBool(env.SA_THUMBNAILS_ENABLED, true),
+    concurrency: Math.min(2, Math.max(1, parseInt10(env.SA_THUMBNAILS_CONCURRENCY, 1))),
+  };
+  const stopAt = env.SA_THUMBNAILS_STOP_AT?.trim();
+  if (stopAt) {
+    if (!STOP_AT_PATTERN.test(stopAt)) {
+      throw new ConfigError(`SA_THUMBNAILS_STOP_AT must be HH:MM, 24 hours (got "${stopAt}").`);
+    }
+    thumbnails.stopAt = stopAt;
+  }
+  return thumbnails;
+}
+
 const MIGRATE_MODES: readonly MigrateMode[] = ['off', 'dry-run', 'delete'];
 
 function parseMigrate(raw: string | undefined): MigrateMode {
@@ -342,6 +382,8 @@ export function loadConfig(
       concurrency: Math.max(1, parseInt10(env.SA_SHOPIFY_CONCURRENCY, 4)),
       pageDelayMs: Math.max(0, parseInt10(env.SA_SHOPIFY_PAGE_DELAY_MS, 3000)),
     },
+    mode: parseMode(env.SA_MODE),
+    thumbnails: parseThumbnails(env),
     requestDelayMs: parseInt10(env.SA_REQUEST_DELAY_MS, 1500),
     notifyEmpty: parseBool(env.SA_NOTIFY_EMPTY, false),
     outputDir: (env.SA_OUTPUT_DIR ?? '/share/social-archiver').trim(),
@@ -373,6 +415,7 @@ export function loadConfig(
 
   // Post pages are only reachable through a Byparr browser load.
   if (
+    config.mode === 'archive' &&
     config.sources.includes('instagram') &&
     accounts.length > 0 &&
     config.byparrUrl === undefined

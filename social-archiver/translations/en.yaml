@@ -34,6 +34,21 @@ configuration:
     description: >-
       Optional Discord webhook that receives a summary of what each run
       downloaded.
+  thumbnails:
+    name: Thumbnails
+    description: >-
+      Small webp copies (600 px wide, quality 75) of the archived images, saved
+      in a "thumbs" folder next to them. "enabled": create one for every image
+      saved (default on). "concurrency": parallel jobs of the backfill, 1 or 2
+      (default 1). "stop_at": HH:MM (24 hours, local time) at which the
+      backfill stops by itself; leave empty to run to the end.
+  mode:
+    name: Mode
+    description: >-
+      "archive" (default): the normal archiving pass. "thumbs": no archiving,
+      only create the missing thumbnails of the existing archive, then exit
+      (start it from an automation, for example at night). The next run
+      continues where the last one stopped.
   request_delay_ms:
     name: Request Delay (ms)
     description: >-

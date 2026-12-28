@@ -222,3 +222,31 @@ describe('loadConfig Shopify options', () => {
     expect(() => loadConfig({ SA_SHOPIFY_SHOPS: 'https://www.zuiki.it' }, [])).not.toThrow();
   });
 });
+
+describe('thumbnails and mode', () => {
+  it('defaults: archive mode, thumbnails on, one job, no stop time', () => {
+    const c = loadConfig({}, []);
+    expect(c.mode).toBe('archive');
+    expect(c.thumbnails).toEqual({ enabled: true, concurrency: 1 });
+  });
+
+  it('reads the options, caps the jobs at 2', () => {
+    const c = loadConfig(
+      { SA_MODE: 'thumbs', SA_THUMBNAILS_ENABLED: 'false', SA_THUMBNAILS_CONCURRENCY: '9', SA_THUMBNAILS_STOP_AT: '07:30' },
+      [],
+    );
+    expect(c.mode).toBe('thumbs');
+    expect(c.thumbnails).toEqual({ enabled: false, concurrency: 2, stopAt: '07:30' });
+  });
+
+  it('rejects a bad mode or stop time', () => {
+    expect(() => loadConfig({ SA_MODE: 'nope' }, [])).toThrow(/SA_MODE/);
+    expect(() => loadConfig({ SA_THUMBNAILS_STOP_AT: '7:30' }, [])).toThrow(/HH:MM/);
+    expect(() => loadConfig({ SA_THUMBNAILS_STOP_AT: '24:00' }, [])).toThrow(/HH:MM/);
+  });
+
+  it('thumbs mode does not need Byparr for the configured Instagram accounts', () => {
+    expect(() => loadConfig({ SA_INSTAGRAM_ACCOUNTS: 'nasa' }, [])).toThrow(/BYPARR/);
+    expect(loadConfig({ SA_INSTAGRAM_ACCOUNTS: 'nasa', SA_MODE: 'thumbs' }, []).mode).toBe('thumbs');
+  });
+});

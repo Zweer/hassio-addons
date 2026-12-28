@@ -21,6 +21,7 @@ import {
 import { shopKey } from './shop.js';
 import { ShopifyStateStore } from './state.js';
 import { ShopifyStorage } from './storage.js';
+import type { Thumbnailer } from '../thumbs/thumbnailer.js';
 
 const log = getLogger('shopify');
 const haLog = getLogger('ha');
@@ -37,6 +38,7 @@ export interface ShopifyEntryDeps {
   source?: ShopifySource;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  thumbnailer?: Thumbnailer;
 }
 
 export async function runShopifySource(
@@ -58,7 +60,7 @@ export async function runShopifySource(
       `Byparr ${config.byparrUrl ?? 'not set (only a shop with no Cloudflare challenge works)'}`,
   );
 
-  const storage = new ShopifyStorage(config.outputDir);
+  const storage = new ShopifyStorage(config.outputDir, undefined, deps.thumbnailer);
   const state = new ShopifyStateStore(join(config.outputDir, '.social-archiver', 'shopify'));
   await state.load();
   const now = deps.now ?? Date.now;

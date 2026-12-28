@@ -11,6 +11,9 @@ export default defineConfig({
   // (no runtime transpilation, minimal resident footprint).
   deps: {
     alwaysBundle: [/.*/],
+    // sharp is a native module (prebuilt binary per platform): it cannot be
+    // inlined. The Dockerfile installs it next to the bundle (/app/node_modules).
+    neverBundle: ['sharp'],
   },
   platform: 'node',
   target: 'node22',
