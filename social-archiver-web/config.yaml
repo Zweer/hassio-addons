@@ -1,5 +1,5 @@
 name: Social Archiver Web
-version: 0.0.0
+version: 1.0.0
 slug: social-archiver-web
 description: >-
   Read-only nginx that serves the images archived by Social Archiver
