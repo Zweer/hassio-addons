@@ -3,7 +3,7 @@
 # FROM lines (docker ecosystem on /kirocrew).
 FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
 
-FROM ghcr.io/kirodotdev/kirocrew:0.16.1@sha256:a7c5bc8472bb7bffb5e83c39094a5e4863482d9aed706bbb67fdc11d847e3bbc
+FROM ghcr.io/kirodotdev/kirocrew:0.17.0@sha256:178cf66651c14f1381f37137d2c3cb544fabbb9ba4ba4d7cefe135458481b0f4
 
 # Labels required by Home Assistant Supervisor
 ARG BUILD_VERSION
