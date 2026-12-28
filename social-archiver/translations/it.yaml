@@ -1,0 +1,101 @@
+---
+configuration:
+  instagram:
+    name: Instagram
+    description: >-
+      Impostazioni della sorgente Instagram (tramite Pixnoy). "accounts":
+      nomi utente pubblici. "full_history": spento (predefinito) archivia solo
+      gli ultimi post di ogni account (la prima pagina, 12 post); acceso
+      archivia tutta la storia, che la prima volta richiede ore (cambiare non
+      perde lo stato salvato). "concurrency": sessioni Byparr in parallelo
+      (predefinito 4; ognuna usa circa 1-1,5 GB su Byparr, usa 2-3 su una
+      macchina Byparr piccola). "post_delay_ms": pausa dopo ogni post.
+      "block_media": Byparr carica le pagine dei post senza immagini, media e
+      font, circa il 15% più veloce (predefinito acceso). "page_delay_ms":
+      pausa tra le pagine del feed (0 = 2,5-4 s). "migrate_legacy":
+      "dry-run" elenca, "delete" elimina le cartelle della vecchia sorgente
+      StoryNavigation quando l'archivio di un account è completo ("off" non
+      fa nulla).
+  pinterest:
+    name: Pinterest
+    description: >-
+      Impostazioni della sorgente Pinterest: ricerche di partenza e limiti di
+      visita (profondità, immagini per ricerca, ricerche totali per giro).
+  shopify:
+    name: Shopify
+    description: >-
+      Impostazioni della sorgente Shopify. "shops": indirizzi dei negozi (per
+      esempio https://www.zuiki.it); si archivia ogni immagine dei prodotti,
+      una cartella per prodotto. Ogni giro legge tutto il catalogo e scarica
+      solo le immagini nuove o cambiate; un'immagine sostituita mantiene anche
+      la vecchia versione. "concurrency": prodotti scaricati in parallelo dalla
+      CDN (predefinito 4). "page_delay_ms": pausa tra le pagine del catalogo
+      (predefinito 3000). Un negozio dietro Cloudflare richiede l'URL di
+      Byparr.
+  thumbnails:
+    name: Miniature
+    description: >-
+      Copie webp piccole (larghe 600 px, qualità 75) delle immagini
+      archiviate, salvate in una cartella "thumbs" accanto alle immagini.
+      "enabled": crea una miniatura per ogni immagine salvata (predefinito
+      acceso). "concurrency": lavori in parallelo del backfill, 1 o 2
+      (predefinito 1). "stop_at": HH:MM (24 ore, ora locale) a cui il backfill
+      si ferma da solo; vuoto = prosegue fino alla fine.
+  mode:
+    name: Modalità
+    description: >-
+      "archive" (predefinito): il normale giro di archiviazione. "thumbs":
+      non archivia, crea solo le miniature mancanti dell'archivio esistente e
+      poi esce (avvialo da un'automazione, per esempio di notte). Il giro
+      successivo riprende da dove si era fermato.
+  discord_webhook_url:
+    name: URL Webhook Discord
+    description: >-
+      Webhook Discord facoltativo che riceve un riepilogo di ciò che ogni giro
+      ha scaricato.
+  request_delay_ms:
+    name: Pausa tra Richieste (ms)
+    description: >-
+      Pausa tra richieste e download, per essere gentili con le sorgenti.
+      Predefinito 1500.
+  notify_empty:
+    name: Avvisa Anche se Vuoto
+    description: >-
+      Invia il riepilogo Discord anche quando non è stato scaricato nulla di
+      nuovo.
+  output_dir:
+    name: Cartella di Destinazione
+    description: >-
+      Radice dell'archivio. Predefinito /share/social-archiver.
+  max_download_mb:
+    name: Dimensione Massima Download (MB)
+    description: >-
+      Limite facoltativo alla dimensione di un singolo file scaricato. Lascia
+      vuoto per usare il valore predefinito del client.
+  byparr_url:
+    name: URL Byparr / FlareSolverr
+    description: >-
+      URL base di un servizio Byparr (compatibile FlareSolverr) usato per
+      superare le sfide Cloudflare, per esempio http://192.168.1.10:8191.
+      Serve per Instagram (pagine dei post Pixnoy) e Pinterest, e per un
+      negozio Shopify dietro Cloudflare (una richiesta per giro e negozio).
+  byparr_timeout_ms:
+    name: Timeout Byparr (ms)
+    description: >-
+      Tempo massimo che Byparr può impiegare per una singola risoluzione.
+      Lascia vuoto per usare il valore predefinito del client.
+  progress_interval_seconds:
+    name: Intervallo Avanzamento (secondi)
+    description: >-
+      Ogni quanto l'avanzamento (percentuale, fatti/totali, ETA) viene scritto
+      nel log e pubblicato su Home Assistant via MQTT. Predefinito 60.
+  log_level:
+    name: Livello Log
+    description: >-
+      Livello minimo scritto nel log: debug (ogni pagina del feed e post),
+      info (fasi e avanzamento, predefinito), warning o error.
+  sources:
+    name: Sorgenti
+    description: >-
+      Sorgenti da archiviare in un giro (instagram, pinterest, shopify).
+      Lascia vuoto per eseguirle tutte.

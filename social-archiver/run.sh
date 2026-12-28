@@ -60,6 +60,19 @@ if [ -f "$HASSIO_CONFIG" ]; then
   export SA_SHOPIFY_PAGE_DELAY_MS
   SA_SHOPIFY_PAGE_DELAY_MS=$(jq -r 'if .shopify.page_delay_ms == null then 3000 else .shopify.page_delay_ms end' "$HASSIO_CONFIG")
 
+  # thumbnails.* and mode → SA_THUMBNAILS_*, SA_MODE
+  export SA_THUMBNAILS_ENABLED
+  SA_THUMBNAILS_ENABLED=$(jq -r 'if .thumbnails.enabled == null then true else .thumbnails.enabled end' "$HASSIO_CONFIG")
+
+  export SA_THUMBNAILS_CONCURRENCY
+  SA_THUMBNAILS_CONCURRENCY=$(jq -r '.thumbnails.concurrency // 1' "$HASSIO_CONFIG")
+
+  export SA_THUMBNAILS_STOP_AT
+  SA_THUMBNAILS_STOP_AT=$(jq -r '.thumbnails.stop_at // empty' "$HASSIO_CONFIG")
+
+  export SA_MODE
+  SA_MODE=$(jq -r '.mode // "archive"' "$HASSIO_CONFIG")
+
   # shared options
   export SA_DISCORD_WEBHOOK_URL
   SA_DISCORD_WEBHOOK_URL=$(jq -r '.discord_webhook_url // empty' "$HASSIO_CONFIG")
@@ -112,5 +125,9 @@ else
   exit 1
 fi
 
-echo "[social-archiver] Starting one archive pass (the first Instagram or Shopify pass can take hours)…"
+if [ "${SA_MODE:-archive}" = "thumbs" ]; then
+  echo "[social-archiver] Starting the thumbnail backfill (stops by itself when done or at thumbnails.stop_at)…"
+else
+  echo "[social-archiver] Starting one archive pass (the first Instagram or Shopify pass can take hours)…"
+fi
 exec $RUNNER "$ENTRY" "$@"

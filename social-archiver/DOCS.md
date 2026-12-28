@@ -43,6 +43,11 @@ shopify:
     - https://www.zuiki.it
   concurrency: 4        # products downloaded in parallel from the CDN
   page_delay_ms: 3000   # pause between catalog pages
+thumbnails:
+  enabled: true         # a webp thumbnail next to every image saved
+  concurrency: 1        # backfill jobs, 1 or 2
+  stop_at: "07:30"      # optional: the backfill stops by itself at this time
+mode: archive           # archive | thumbs (build the missing thumbnails, then exit)
 request_delay_ms: 1500
 notify_empty: false
 discord_webhook_url: "https://discord.com/api/webhooks/…"
@@ -67,6 +72,10 @@ sources: []   # empty = all; or e.g. [instagram]
 | `shopify.shops` | list of url | `[]` | Shop addresses (the public site, e.g. `https://www.zuiki.it`). Every product image of every shop is archived, each product once. |
 | `shopify.concurrency` | int 1-10 | `4` | Products downloaded in parallel from the Shopify CDN. The images of one product are sequential. |
 | `shopify.page_delay_ms` | int | `3000` | Pause between catalog pages (250 products each). |
+| `thumbnails.enabled` | bool | `true` | Save a webp thumbnail (600 px wide, quality 75, never enlarged, EXIF rotation applied) of every image archived, in `thumbs/` next to it. A thumbnail error never fails the save. |
+| `thumbnails.concurrency` | int 1-2 | `1` | Parallel jobs of the backfill (`mode: thumbs`). |
+| `thumbnails.stop_at` | `HH:MM` | — | Local time (24 h) at which the backfill stops by itself: the next occurrence of that time after the start. Empty: run to the end. |
+| `mode` | `archive` / `thumbs` | `archive` | `thumbs` does not archive: it creates the missing thumbnails of the existing archive and exits. See [Thumbnails](#thumbnails). |
 | `progress_interval_seconds` | int 5-3600 | `60` | How often the progress is logged and published to Home Assistant. |
 | `log_level` | `debug` / `info` / `warning` / `error` | `info` | Minimum level written to the log. `debug` adds every feed page and every saved post. |
 | `pinterest.queries` | list of str | `[]` | Seed Pinterest search queries. |
@@ -91,6 +100,41 @@ Pinterest gets a per-query bucket with `query.yaml`, `related_searches.yaml`,
 and one folder per pin. Shopify gets `shopify/<shop>/<date>_<product id>/` with
 one file per image version (`<image id>_<version>.jpg`) and a `metadata.yaml`;
 a replaced image keeps its old file next to the new one.
+
+## Thumbnails
+
+Every archived image gets a webp thumbnail in a `thumbs/` sub-folder of its
+post or product folder, with the same name and the extension `.webp`:
+
+```
+instagram/<user>/<date>_<id>/001.jpg
+instagram/<user>/<date>_<id>/thumbs/001.webp
+shopify/<shop>/<date>_<product>/<image id>_<version>.jpg
+shopify/<shop>/<date>_<product>/thumbs/<image id>_<version>.webp
+```
+
+Videos (`.mp4`) get none. `metadata.yaml` is not changed. The thumbnail is
+written inside the `.partial` folder, so it joins the atomic commit of the post.
+Item counts, dedup, resume and the MQTT statistics ignore `thumbs/`.
+
+A file that cannot be decoded (for example a HEIF saved as `.jpg`) is logged as
+a warning, counted in the end-of-run line, and leaves `thumbs/<name>.fail`. The
+image itself is saved as usual and the backfill does not retry it. Delete the
+`.fail` file to retry.
+
+**Backfill for the existing archive.** Set `mode: thumbs` and start the addon
+(from an automation, for example at 05:30 with `thumbnails.stop_at: "07:30"`).
+It scans the archive, creates the missing thumbnails with one job
+(`thumbnails.concurrency`, at most 2), logs `progress: done/total ... to do ...
+img/s` every `progress_interval_seconds`, then exits when done or at `stop_at`.
+There is no state file: an image is done when its thumbnail exists and is not
+older than the image, so every start continues where the last one stopped, and a
+thumbnail is written to a `.partial` file and renamed. Keep `mode: archive` for
+the normal runs.
+
+**Lock.** Every run (archive or thumbs) takes `.social-archiver/thumbs.lock` and
+refuses to start while another run holds it. The file is refreshed every 30 s;
+one older than 5 minutes (a killed container) is taken over.
 
 ## Sources
 
@@ -211,6 +255,11 @@ Pixnoy folders (`source: "pixnoy"`), folders without readable metadata and
 `node dist/index.mjs --dry-run` and `node dist/index.mjs --migrate-legacy`.
 
 ## Troubleshooting
+
+- *"…thumbs.lock is held by …"*: another run (archive or thumbs) is active.
+  Wait for it. After a crash the lock is taken over once it is 5 minutes old.
+- *"sharp could not be loaded"*: the image lacks the sharp native module; no
+  thumbnails are made, the archiving itself is unaffected.
 
 - *"discovery failed, skipped this run: Cloudflare challenge encountered"* on a
   Shopify shop: the shop is behind Cloudflare and `byparr_url` is not set, or

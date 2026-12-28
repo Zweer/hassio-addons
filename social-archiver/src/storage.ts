@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Thumbnailer } from './thumbs/thumbnailer.js';
 import type { IngestItem, IngestMedia } from './types.js';
 
 /** Pad a 1-based index to 3 digits: 1 → "001". */
@@ -108,6 +109,8 @@ export interface StorageOptions {
   outputDir: string;
   /** Delay between individual media downloads (ms). */
   requestDelayMs: number;
+  /** Writes `thumbs/<name>.webp` next to every image saved (omitted → no thumbnails). */
+  thumbnailer?: Thumbnailer;
 }
 
 const sleep = (ms: number): Promise<void> =>
@@ -340,6 +343,8 @@ export class Storage {
       const bytes = await media.download();
       const file = `${pad3(i + 1)}.${extFor(media.kind)}`;
       await writeFile(join(tmpFolder, file), bytes);
+      // Inside the .partial folder, so the thumbnail joins the atomic commit.
+      if (media.kind === 'image') await this.options.thumbnailer?.create(tmpFolder, file, bytes);
       written.push({ file, kind: media.kind });
       if (!preview && media.kind === 'image') preview = join(finalFolder, file);
       if (this.options.requestDelayMs > 0 && i < item.media.length - 1) {

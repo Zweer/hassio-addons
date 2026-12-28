@@ -69,6 +69,9 @@ standard addon structure, but is not the center of gravity.
   pinterest/<query-slug>/<pinid>/001.jpg|mp4 + metadata.yaml
   shopify/<shop>/<YYYY-MM-DD>_<product-id>/<image-id>_<version>.<ext> + metadata.yaml
   .social-archiver/shopify/state.json               # images gone from the CDN, last pace
+  .social-archiver/thumbs.lock                      # one run at a time (archive or thumbs)
+  <item folder>/thumbs/<image name>.webp            # thumbnail of every image (not videos)
+  <item folder>/thumbs/<image name>.fail            # the image could not be decoded
 ```
 
 Instagram uses a per-post layout; Pinterest uses the same per-item layout
@@ -83,6 +86,23 @@ The canonical item URL in `metadata.yaml` is **provided by the provider**
 Pixnoy ids are not Instagram shortcodes; Pinterest:
 `https://www.pinterest.com/pin/<pinid>/`). Instagram items carry
 `source: "pixnoy"`; the old StoryNavigation items carry `source: "instagram"`.
+
+## Thumbnails
+
+Every image saved gets `thumbs/<name>.webp` (600 px wide, webp quality 75, EXIF
+rotation applied, never enlarged) in its post or product folder, made with
+[sharp](https://sharp.pixelplumbing.com) (one thread, no cache). The thumbnail
+is written in the `.partial` folder, so it joins the atomic commit;
+`metadata.yaml`, dedup, counts and the MQTT statistics are unchanged. A
+thumbnail error is logged and counted but never fails the save; a `.fail` marker
+stops the backfill from retrying it. `thumbnails.enabled: false` turns it off.
+
+`mode: thumbs` is the backfill for an existing archive: no archiving, only the
+missing thumbnails, then exit. It needs no state file (a thumbnail that exists
+and is not older than its image is done), writes through `.partial` + rename,
+and stops by itself at `thumbnails.stop_at` (for example `07:30`), so a Home
+Assistant automation can start it at 05:30 every night until the log says
+`0 to do`. See [DOCS.md](DOCS.md#thumbnails).
 
 ## Pinterest traversal semantics
 
@@ -134,6 +154,10 @@ long ones (`SA_INSTAGRAM_ACCOUNTS_FILE`, `SA_PINTEREST_QUERIES_FILE`).
 | `shopify.shops` | `SA_SHOPIFY_SHOPS` / `_FILE` | shop addresses, e.g. `https://www.zuiki.it` (one entry per host) |
 | `shopify.concurrency` | `SA_SHOPIFY_CONCURRENCY` | products downloaded in parallel from the CDN (default 4) |
 | `shopify.page_delay_ms` | `SA_SHOPIFY_PAGE_DELAY_MS` | pause between catalog pages (default 3000) |
+| `thumbnails.enabled` | `SA_THUMBNAILS_ENABLED` | webp thumbnail (600 px, q75) of every image saved, in `thumbs/` (default true) |
+| `thumbnails.concurrency` | `SA_THUMBNAILS_CONCURRENCY` | backfill jobs, 1 or 2 (default 1) |
+| `thumbnails.stop_at` | `SA_THUMBNAILS_STOP_AT` | `HH:MM` local; the backfill stops by itself (default: run to the end) |
+| `mode` | `SA_MODE` | `archive` (default) or `thumbs`: only build the missing thumbnails, then exit |
 | `request_delay_ms` | `SA_REQUEST_DELAY_MS` | gentle-on-source delay |
 | `discord_webhook_url` | `SA_DISCORD_WEBHOOK_URL` | optional |
 | `notify_empty` | `SA_NOTIFY_EMPTY` | notify even with nothing new |

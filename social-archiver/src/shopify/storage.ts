@@ -24,6 +24,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Product, type ProductImage, parseImageUrl } from '@zweer/shopify-client';
 import { datePrefix, yamlCaption, yamlString } from '../storage.js';
+import type { Thumbnailer } from '../thumbs/thumbnailer.js';
 
 /** Metadata keys that change on every write and never count as a difference. */
 const VOLATILE = /^(downloaded_at|refreshed_at):/;
@@ -175,6 +176,7 @@ export class ShopifyStorage {
   constructor(
     private readonly outputDir: string,
     private readonly now: () => Date = () => new Date(),
+    private readonly thumbnailer?: Thumbnailer,
   ) {}
 
   /** `<output>/shopify/<shop>`. */
@@ -284,6 +286,8 @@ export class ShopifyStorage {
         throw err;
       }
       await this.writeAtomic(join(workDir, file), bytes);
+      // In workDir (`.partial` for a new product): the thumbnail joins the atomic commit.
+      await this.thumbnailer?.create(workDir, file, bytes);
       result.imagesDownloaded += 1;
       result.preview ??= join(finalDir, file);
     }

@@ -7,7 +7,8 @@ description: >-
   images of Shopify shops to /share. Runs one pass per invocation (the first
   Instagram or Shopify pass can take hours): trigger it once a day from a HA
   automation. Reports progress to Home Assistant over MQTT and sends a Discord
-  summary of what was downloaded.
+  summary of what was downloaded. Saves a small webp thumbnail next to every
+  image; mode "thumbs" builds the missing ones for the existing archive.
 url: https://github.com/Zweer/hassio-addons
 arch:
   - aarch64
@@ -38,6 +39,10 @@ options:
     shops: []
     concurrency: 4
     page_delay_ms: 3000
+  thumbnails:
+    enabled: true
+    concurrency: 1
+  mode: archive
   request_delay_ms: 1500
   notify_empty: false
   progress_interval_seconds: 60
@@ -64,6 +69,11 @@ schema:
       - url
     concurrency: int(1,10)
     page_delay_ms: int(0,60000)
+  thumbnails:
+    enabled: bool
+    concurrency: int(1,2)
+    stop_at: match(^([01][0-9]|2[0-3]):[0-5][0-9]$)?
+  mode: list(archive|thumbs)
   discord_webhook_url: url?
   request_delay_ms: int(0,60000)
   notify_empty: bool
