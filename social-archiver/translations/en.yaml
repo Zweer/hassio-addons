@@ -40,8 +40,12 @@ configuration:
       Small webp copies (600 px wide, quality 75) of the archived images, saved
       in a "thumbs" folder next to them. "enabled": create one for every image
       saved (default on). "concurrency": parallel jobs of the backfill, 1 or 2
-      (default 1). "stop_at": HH:MM (24 hours, local time) at which the
-      backfill stops by itself; leave empty to run to the end.
+      (default 1). "backfill_after_archive": when on, after the archiving
+      pass the app keeps creating the missing thumbnails of the existing
+      archive until "stop_at" (default off; no backfill if "stop_at" is
+      empty or already passed). "stop_at": HH:MM (24 hours, local time of the
+      Home Assistant time zone) at which the backfill stops by itself; with
+      mode "thumbs", empty means run to the end.
   mode:
     name: Mode
     description: >-

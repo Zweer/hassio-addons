@@ -11,9 +11,10 @@ import { ProgressReporter } from './instagram/reporter.js';
 import { StateStore } from './instagram/state.js';
 import { PinterestProvider } from './providers/pinterest.js';
 import { runShopifySource } from './shopify/entry.js';
+import { applyArchiveUmask } from './permissions.js';
 import { Storage } from './storage.js';
 import { LockHeldError, acquireLock } from './thumbs/lock.js';
-import { runThumbsMode } from './thumbs/mode.js';
+import { runBackfillAfterArchive, runThumbsMode } from './thumbs/mode.js';
 import { Thumbnailer } from './thumbs/thumbnailer.js';
 import type { SourceResult } from './types.js';
 
@@ -355,6 +356,7 @@ async function main(): Promise<void> {
     throw err;
   }
   configureLogging({ level: config.logLevel });
+  applyArchiveUmask();
 
   const controller = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) {
@@ -399,6 +401,8 @@ async function main(): Promise<void> {
   }
   try {
     await archive(config, controller.signal);
+    // Phase 2, after the summary is out: never changes the result of the run.
+    await runBackfillAfterArchive(config, controller.signal);
   } finally {
     await lock.release();
   }

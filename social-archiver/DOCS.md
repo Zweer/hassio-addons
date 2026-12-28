@@ -46,7 +46,8 @@ shopify:
 thumbnails:
   enabled: true         # a webp thumbnail next to every image saved
   concurrency: 1        # backfill jobs, 1 or 2
-  stop_at: "07:30"      # optional: the backfill stops by itself at this time
+  backfill_after_archive: false  # true: after the archive pass, build the missing thumbnails until stop_at
+  stop_at: "07:30"      # local time (Home Assistant time zone): the backfill stops by itself
 mode: archive           # archive | thumbs (build the missing thumbnails, then exit)
 request_delay_ms: 1500
 notify_empty: false
@@ -74,7 +75,8 @@ sources: []   # empty = all; or e.g. [instagram]
 | `shopify.page_delay_ms` | int | `3000` | Pause between catalog pages (250 products each). |
 | `thumbnails.enabled` | bool | `true` | Save a webp thumbnail (600 px wide, quality 75, never enlarged, EXIF rotation applied) of every image archived, in `thumbs/` next to it. A thumbnail error never fails the save. |
 | `thumbnails.concurrency` | int 1-2 | `1` | Parallel jobs of the backfill (`mode: thumbs`). |
-| `thumbnails.stop_at` | `HH:MM` | — | Local time (24 h) at which the backfill stops by itself: the next occurrence of that time after the start. Empty: run to the end. |
+| `thumbnails.backfill_after_archive` | bool | `false` | After the archiving pass (`mode: archive`) keep creating the missing thumbnails of the existing archive until `thumbnails.stop_at`, with the same logic, lock and `thumbnails.concurrency` as `mode: thumbs`. See [Thumbnails](#thumbnails). |
+| `thumbnails.stop_at` | `HH:MM` | — | Local time (24 h, the Home Assistant time zone, e.g. Europe/Rome: `07:30` is 07:30 on the wall clock, not UTC) at which the backfill stops by itself. `mode: thumbs`: the next occurrence of that time after the start; empty runs to the end. `backfill_after_archive`: today's time; required, and if it has already passed when the archive pass ends there is no backfill. |
 | `mode` | `archive` / `thumbs` | `archive` | `thumbs` does not archive: it creates the missing thumbnails of the existing archive and exits. See [Thumbnails](#thumbnails). |
 | `progress_interval_seconds` | int 5-3600 | `60` | How often the progress is logged and published to Home Assistant. |
 | `log_level` | `debug` / `info` / `warning` / `error` | `info` | Minimum level written to the log. `debug` adds every feed page and every saved post. |
@@ -131,6 +133,23 @@ There is no state file: an image is done when its thumbnail exists and is not
 older than the image, so every start continues where the last one stopped, and a
 thumbnail is written to a `.partial` file and renamed. Keep `mode: archive` for
 the normal runs.
+
+**Backfill after the archive pass.** Home Assistant cannot change an app's
+`mode` from an automation, so for a nightly run keep `mode: archive`, set
+`thumbnails.backfill_after_archive: true` and `thumbnails.stop_at` (for example
+`07:30`), and start the app as usual (for example at 05:30). When the archive
+pass ends, the log shows `archive pass done: thumbnail backfill phase starts,
+until 07:30` and the lines of the backfill follow (`backfill after archive
+summary` at the end). The archive pass is finished and reported (Discord, exit
+code) before the backfill starts, and a backfill problem is only logged: it
+never changes the result of the run. SIGTERM stops it like the archive pass.
+`mode: thumbs` stays available for a manual run.
+
+**Permissions.** The archiver sets umask 022 at start, so every folder it
+creates (`.partial` folders, `thumbs/`) is 755 and every file 644, whatever the
+container umask. Folders created before by another tool can be stricter (for
+example 750/640 owned by root, then nginx answers 403): fix them once with
+`find /share/social-archiver -type d -exec chmod 755 {} + && find /share/social-archiver -type f -exec chmod 644 {} +`.
 
 **Lock.** Every run (archive or thumbs) takes `.social-archiver/thumbs.lock` and
 refuses to start while another run holds it. The file is refreshed every 30 s;

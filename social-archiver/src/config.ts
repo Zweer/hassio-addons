@@ -68,6 +68,8 @@ export interface ThumbnailsConfig {
   enabled: boolean;
   /** Parallel jobs of the backfill (1 or 2). */
   concurrency: number;
+  /** After the archiving pass, keep building missing thumbnails until `stopAt`. */
+  backfillAfterArchive: boolean;
   /** `HH:MM` local time at which the backfill stops by itself. */
   stopAt?: string;
 }
@@ -288,6 +290,7 @@ function parseThumbnails(env: NodeJS.ProcessEnv): ThumbnailsConfig {
   const thumbnails: ThumbnailsConfig = {
     enabled: parseBool(env.SA_THUMBNAILS_ENABLED, true),
     concurrency: Math.min(2, Math.max(1, parseInt10(env.SA_THUMBNAILS_CONCURRENCY, 1))),
+    backfillAfterArchive: parseBool(env.SA_THUMBNAILS_BACKFILL_AFTER_ARCHIVE, false),
   };
   const stopAt = env.SA_THUMBNAILS_STOP_AT?.trim();
   if (stopAt) {
