@@ -1,5 +1,5 @@
 name: Social Archiver Web
-version: 1.0.0
+version: 1.0.1
 slug: social-archiver-web
 description: >-
   Read-only nginx that serves the images archived by Social Archiver
@@ -16,7 +16,9 @@ init: false
 ports:
   8080/tcp: 8085
 ports_description:
-  8080/tcp: Image server, no authentication (container port 8080; change the host port here if 8085 is taken)
+  8080/tcp: >-
+    Image server, no authentication (container port 8080; change the host port
+    here if 8085 is taken)
 watchdog: http://[HOST]:[PORT:8080]/health
 map:
   - type: share
