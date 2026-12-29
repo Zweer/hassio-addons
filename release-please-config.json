@@ -64,6 +64,13 @@
       "extra-files": [
         "config.yaml"
       ]
+    },
+    "darkroom-ingest": {
+      "component": "darkroom-ingest",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "config.yaml"
+      ]
     }
   }
 }
