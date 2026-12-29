@@ -75,6 +75,18 @@ Read-only [nginx](https://nginx.org) that serves the images archived by Social A
 
 See [`social-archiver-web/DOCS.md`](social-archiver-web/DOCS.md) for the URLs and the network model.
 
+### ✍️ [Darkroom Ingest](darkroom-ingest/)
+
+Write-only ingest service for [Darkroom](https://github.com/Zweer/darkroom): receives original images with `PUT /files/darkroom/<path>` and stores them in `/share/social-archiver/darkroom`, where Social Archiver Web serves them.
+
+- Bearer token (option `token`, required), compared in constant time; reached over the tailnet only, never behind Cloudflare Access
+- Verifies `X-Content-SHA256`, writes `.partial` then `link()`: never overwrites (`412`), never deletes (no `DELETE`), only `darkroom/`, only `jpg`/`jpeg`/`png`/`webp`/`gif`
+- Configurable size limit per file, cap for `darkroom/` and minimum free space (`507`); at most 2 uploads at once; stale `.partial` files removed
+- Standard port mapping (container 8080, host 8086 by default). No runtime dependencies (one bundled Node file)
+- aarch64 + amd64
+
+See [`darkroom-ingest/DOCS.md`](darkroom-ingest/DOCS.md) for the contract, the options and the network model.
+
 ## Installation
 
 Add this repository to your Home Assistant addon store:

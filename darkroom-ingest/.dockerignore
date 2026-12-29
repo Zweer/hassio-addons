@@ -1,0 +1,5 @@
+test/
+*.md
+tests/
+node_modules
+dist

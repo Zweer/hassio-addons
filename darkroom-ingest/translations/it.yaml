@@ -1,0 +1,31 @@
+network:
+  8080/tcp: Server di ingest (HTTP, token bearer). Porta del container 8080, porta host 8086 di default
+configuration:
+  token:
+    name: Token
+    description: >-
+      Segreto condiviso che Darkroom invia come "Authorization: Bearer <token>"
+      (DARKROOM_PI_WRITE_TOKEN). Obbligatorio, almeno 16 caratteri, usa una
+      stringa casuale lunga (per esempio "openssl rand -hex 32"). L'addon non
+      parte senza.
+  max_upload_mb:
+    name: Dimensione massima del file (MiB)
+    description: >-
+      File singolo più grande accettato (default 200). I file più grandi sono
+      rifiutati con 413 prima di leggere il corpo. Tienila uguale al
+      PI_MAX_UPLOAD_BYTES di Darkroom.
+  max_total_gb:
+    name: Dimensione massima di darkroom/ (GiB)
+    description: >-
+      Tetto per tutto quello che sta in /share/social-archiver/darkroom
+      (default 10). Oltre, gli upload sono rifiutati con 507 (Darkroom tiene
+      gli originali in staging e riprova).
+  min_free_gb:
+    name: Spazio libero minimo (GiB)
+    description: >-
+      Spazio libero che deve restare sulla share dopo un upload (default 2,
+      così Social Archiver e Home Assistant non finiscono il disco). 0 disattiva
+      il controllo. Gli upload che scenderebbero sotto sono rifiutati con 507.
+  log_level:
+    name: Livello di log
+    description: debug, info (default), warning o error.

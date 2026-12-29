@@ -20,6 +20,7 @@ on:
           - social-archiver
           - restic-server
           - social-archiver-web
+          - darkroom-ingest
       force_build:
         description: "Force build even without a release"
         type: boolean
@@ -164,8 +165,30 @@ jobs:
           failure-threshold: warning
           ignore: DL3002,DL3006,DL3008,DL3018,DL3066,SC2015
 
+      - name: Lint Dockerfiles (darkroom-ingest)
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: "darkroom-ingest/Dockerfile"
+          failure-threshold: warning
+          ignore: DL3002,DL3006,DL3008,DL3018,DL3066,SC2015
+
       - name: Test social-archiver-web (nginx contract)
         run: social-archiver-web/tests/test.sh
+
+      - name: Set up Node (darkroom-ingest)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Typecheck and unit tests (darkroom-ingest)
+        working-directory: darkroom-ingest
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+
+      - name: Test darkroom-ingest (HTTP contract)
+        run: darkroom-ingest/tests/test.sh
 
   # ─────────────────────────────────────────────────────────────
   # Release Please — only on push to main
@@ -189,6 +212,8 @@ jobs:
       restic-server_version: ${{ steps.release.outputs['restic-server--version'] }}
       social-archiver-web_released: ${{ steps.release.outputs['social-archiver-web--release_created'] }}
       social-archiver-web_version: ${{ steps.release.outputs['social-archiver-web--version'] }}
+      darkroom-ingest_released: ${{ steps.release.outputs['darkroom-ingest--release_created'] }}
+      darkroom-ingest_version: ${{ steps.release.outputs['darkroom-ingest--version'] }}
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
@@ -606,6 +631,65 @@ jobs:
           labels: |
             org.opencontainers.image.title=Social Archiver Web HA Addon
             org.opencontainers.image.version=${{ needs.release-please.outputs['social-archiver-web_version'] }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+  # ─────────────────────────────────────────────────────────────
+  # Build darkroom-ingest — only when released
+  # ─────────────────────────────────────────────────────────────
+  build-darkroom-ingest:
+    name: Build darkroom-ingest (${{ matrix.arch }})
+    needs: release-please
+    if: needs.release-please.outputs['darkroom-ingest_released'] == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [aarch64, amd64]
+        include:
+          - arch: aarch64
+            platform: linux/arm64
+          - arch: amd64
+            platform: linux/amd64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set metadata
+        id: meta
+        run: |
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "owner=${owner}" >> "$GITHUB_OUTPUT"
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: darkroom-ingest
+          file: darkroom-ingest/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/hassio-addons/${{ matrix.arch }}-darkroom-ingest:${{ needs.release-please.outputs['darkroom-ingest_version'] }}
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.owner }}/hassio-addons/${{ matrix.arch }}-darkroom-ingest:latest
+          build-args: |
+            BUILD_VERSION=${{ needs.release-please.outputs['darkroom-ingest_version'] }}
+            BUILD_ARCH=${{ matrix.arch }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.title=Darkroom Ingest HA Addon
+            org.opencontainers.image.version=${{ needs.release-please.outputs['darkroom-ingest_version'] }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
   # ─────────────────────────────────────────────────────────────
