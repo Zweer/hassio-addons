@@ -1,12 +1,12 @@
 name: Darkroom Ingest
-version: 0.0.0
+version: 1.0.0
 slug: darkroom-ingest
 description: >-
   Write-only ingest service for the Darkroom image engine: receives original
   images with PUT /files/darkroom/<path> and stores them in
   /share/social-archiver/darkroom, where Social Archiver Web serves them. Meant
-  to be reached over the tailnet only (default port 8086), protected by a
-  bearer token. Verifies the SHA-256 of every upload, never overwrites and never
+  to be reached over the tailnet only (default port 8086), protected by a bearer
+  token. Verifies the SHA-256 of every upload, never overwrites and never
   deletes.
 url: https://github.com/Zweer/hassio-addons
 arch:
